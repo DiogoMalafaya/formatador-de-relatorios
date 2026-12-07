@@ -8,8 +8,8 @@
  *   formação, date — MFR's four required fields plus the specialty.
  * - **Página de rosto** (the next recto): name, the exam it's submitted for,
  *   internato, local de formação, date, and signature blocks for the
- *   Orientador de Formação and the Diretor do Serviço — always where the
- *   profile requires them (MFR), elsewhere only when the student named them.
+ *   Orientador de Formação and the Diretor do Serviço. Always both, in every
+ *   profile: the form promises a line to sign when a name is left blank (DIO-84).
  * - **Candidate signature** at the end of the last page, where required (MFR).
  *
  * Signatures are empty lines for wet signatures (PRD Q10, default "no
@@ -49,7 +49,9 @@ const COVER_PAGE_BASE_CSS = `
   text-align: center;
   padding-top: 18%;
 }
-.rosto-page p { margin: 0 0 0.5em; }
+/* Classless paragraphs are justified by the body typography, which would
+   left-align these single lines. */
+.rosto-page p { margin: 0 0 0.5em; text-align: center; }
 .rosto-page .rosto-name { font-weight: bold; margin-bottom: 1.2em; }
 .rosto-page .rosto-title { margin-bottom: 1.2em; }
 .rosto-page .rosto-exam { margin: 2em 0; }
@@ -108,13 +110,10 @@ export function mergeCoverWithDocument(
   });
 
   const { frontMatter } = document.ruleSet;
-  const rostoSignatures =
-    frontMatter.rostoSignaturesRequired || !!details?.orientador || !!details?.diretor
-      ? [
-          signatureBlock("Orientador(a) de Formação", details?.orientador),
-          signatureBlock("Diretor(a) do Serviço", details?.diretor),
-        ]
-      : [];
+  const rostoSignatures = [
+    signatureBlock("Orientador(a) de Formação", details?.orientador),
+    signatureBlock("Diretor(a) do Serviço", details?.diretor),
+  ];
 
   const rostoHtml = [
     buildRostoStartMarker(),
@@ -127,7 +126,7 @@ export function mergeCoverWithDocument(
     internatoPt ? `<p>${escapeHtml(internatoPt)}</p>` : "",
     localPt ? `<p>${escapeHtml(localPt)}</p>` : "",
     `<p>${escapeHtml(dateLabel)}</p>`,
-    rostoSignatures.length > 0 ? `<div class="signature-blocks">${rostoSignatures.join("")}</div>` : "",
+    `<div class="signature-blocks">${rostoSignatures.join("")}</div>`,
     `</section>`,
   ]
     .filter((part) => part.length > 0)
