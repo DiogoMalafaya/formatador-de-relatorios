@@ -1,19 +1,22 @@
 /**
- * A CV uploaded as one .docx with headings but no Índice (DIO-86).
+ * A CV uploaded as one .docx with headings and no Índice (DIO-86), or with
+ * one made by Word (DIO-91).
  *
  * It needs the same generated Índice and section numbering as a multi-file
  * CV, but there are no chapter files to say where the body starts, so that is
  * read off the headings here.
  *
- * A file that brings its own table of contents is left alone: generating one
- * next to it would give the student two (rebuilding theirs is DIO-91).
+ * A Word table of contents is replaced (`wordToc.ts`). A file with an Índice
+ * typed by hand is left alone: generating one next to it would give the
+ * student two.
  */
 
 import { blockText, headingLevelOf, splitTopLevelBlocks } from "./blocks.ts";
 import type { HtmlBlock } from "./blocks.ts";
-import { detectSourceCover, isFrontMatterTitle, normalizeForMatch } from "./frontMatter.ts";
+import { detectSourceCover, isFrontMatterTitle, normalizeForMatch, splitMasterAfterToc } from "./frontMatter.ts";
 import type { MasterAfterTocSplit } from "./frontMatter.ts";
 import { detectStaleToc } from "./toc.ts";
+import { applyTocOutline, detectWordToc } from "./wordToc.ts";
 import { dropLeadingDocumentTitle } from "../formatting/extractName.ts";
 
 const TOC_TITLE_PATTERN = /^(indice|sumario|tabela de conteudos)$/;
@@ -70,11 +73,17 @@ export function splitSingleDocument(blocks: HtmlBlock[]): MasterAfterTocSplit {
   return { frontMatter: blocks, body: [] };
 }
 
-/** Whether a lone .docx gets the generated Índice and section numbering. */
+/** Whether a lone .docx gets a generated Índice. */
 export function outlinesSingleDocument(html: string): boolean {
   let blocks = splitTopLevelBlocks(html);
-  const cover = detectSourceCover(blocks);
+  // A cover ends before the table of contents, however short both are.
+  const cover = detectSourceCover(blocks.slice(0, detectWordToc(blocks)?.startIndex));
   if (cover) blocks = blocks.slice(cover.blockCount);
   blocks = dropLeadingDocumentTitle(blocks);
+  const wordToc = detectWordToc(blocks);
+  if (wordToc) {
+    const after = applyTocOutline(blocks.slice(wordToc.endIndex + 1), wordToc.entries);
+    return splitMasterAfterToc(after).body.length > 0;
+  }
   return !hasOwnToc(blocks) && splitSingleDocument(blocks).body.length > 0;
 }

@@ -1,7 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { mergeDocuments } from "./merge.ts";
-import { outlinesSingleDocument } from "./singleDocument.ts";
 import { parseDocxDocument } from "../formatting/parseDocx.ts";
 import { buildDocx, heading, paragraph } from "../formatting/testFixtures.ts";
 import { assembleMultiFileDocument } from "../rendering/prepareDocument.ts";
@@ -42,15 +41,13 @@ describe("single document without an Índice (DIO-86)", () => {
     assert.deepEqual(result.headings.filter((h) => h.number).map((h) => h.number), ["1.", "2."]);
   });
 
-  test("a file with its own table of contents, or with no headings, is left alone", async () => {
+  test("a file with a hand-typed table of contents, or with no headings, is left alone", async () => {
     const withToc = await source([heading(1, "Índice"), paragraph("Introdução ...... 3"), ...body()]);
     const withTocParagraph = await source([paragraph("Índice"), ...body()]);
     const plain = await source([paragraph("Só texto.")]);
     for (const input of [withToc, withTocParagraph, plain]) {
       assert.equal(mergeDocuments(input, []).passthrough, true);
     }
-    const wordToc = '<p><a href="#_Toc1">Introdução 3</a></p><p><a href="#_Toc2">Formação 4</a></p><h1>Introdução</h1><p>a</p>';
-    assert.equal(outlinesSingleDocument(wordToc), false);
   });
 
   test("the rendered PDF's Índice has a page number for every section", async () => {
