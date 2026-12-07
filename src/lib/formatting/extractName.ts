@@ -77,8 +77,12 @@ function nameUnderTitle(blocks: HtmlBlock[]): string | undefined {
   if (headingLevelOf(next.tag) !== undefined) return undefined;
   // The internship or specialty often follows the name after a line break.
   const text = plainText(next.html.split(/<br\s*\/?>/i)[0]);
-  const looksLikeName = /^\p{Lu}[\p{L}'’-]+( (d[aeo]s?|e|\p{Lu}[\p{L}'’-]*\.?)){1,7}$/u.test(text);
-  return looksLikeName && isPossibleName(text) ? text : undefined;
+  return looksLikePersonName(text) && isPossibleName(text) ? text : undefined;
+}
+
+/** Two to eight capitalised words, with "de", "da", "e"… between them. */
+export function looksLikePersonName(text: string): boolean {
+  return /^\p{Lu}[\p{L}'’-]+( (d[aeo]s?|e|\p{Lu}[\p{L}'’-]*\.?)){1,7}$/u.test(text);
 }
 
 function isPossibleName(text: string | undefined): text is string {

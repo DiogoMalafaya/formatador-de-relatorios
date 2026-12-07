@@ -19,7 +19,8 @@
  *   4. Body headings are numbered hierarchically ("1.", "1.2.", "1.2.3."),
  *      replacing any number the student typed (DIO-53).
  *
- * Nothing is dropped: non-heading blocks pass through byte-identical, and the
+ * Apart from that cover, the stale lists and "deixada em branco" notes,
+ * nothing is dropped: non-heading blocks pass through byte-identical, and the
  * merged counts are recomputed so the existing validations (images forbidden,
  * tables restricted, page limit) run against the merged document unchanged.
  */
@@ -44,7 +45,7 @@ import {
 } from "./toc.ts";
 import type { CaptionListKind } from "./toc.ts";
 import { dropLeadingDocumentTitle } from "../formatting/extractName.ts";
-import { detectSourceCover, normalizeForMatch, splitMasterAfterToc } from "./frontMatter.ts";
+import { detectSourceCover, dropBlankPageNotices, normalizeForMatch, splitMasterAfterToc } from "./frontMatter.ts";
 import { convertAbbreviationLists } from "./glossary.ts";
 import { outlinesSingleDocument, splitSingleDocument } from "./singleDocument.ts";
 import { applyTocOutline, detectWordToc } from "./wordToc.ts";
@@ -103,7 +104,7 @@ export function mergeDocuments(
     figures.designBlocks(tables.designBlocks(blocks, numbering), numbering);
 
   // --- master: drop its cover, split front matter from body ---------------
-  let masterBlocks = splitTopLevelBlocks(master.document.html);
+  let masterBlocks = dropBlankPageNotices(splitTopLevelBlocks(master.document.html));
 
   // Our generated cover replaces the master's own; keep its name line, since
   // the first heading of a merged CV is a front-matter title, not the name.
@@ -215,7 +216,7 @@ export function mergeDocuments(
   let afterTocFrontMatterHtml = frontMatter(afterTocFrontMatterBlocks);
   const masterBodyHtml = bodyPart(master.id, masterBodyBlocks);
   const chapterHtmlParts = chapters.map((chapter) =>
-    bodyPart(chapter.id, splitTopLevelBlocks(chapter.document.html)),
+    bodyPart(chapter.id, dropBlankPageNotices(splitTopLevelBlocks(chapter.document.html))),
   );
 
   // --- generated Lista de tabelas / figuras (DIO-48/49) --------------------

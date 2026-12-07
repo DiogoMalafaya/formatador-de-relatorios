@@ -163,9 +163,13 @@ why DIO-40/41/42 exist.
 - **Master classification** (`merge/frontMatter.ts`, DIO-45):
   - The master's own cover lines are dropped, since our cover replaces them. A
     run of short lines saying "Curriculum Vitae" counts as a cover; without
-    that phrase nothing is dropped. The name is taken from the cover
+    that phrase nothing is dropped. The run ends at the first heading, or at a
+    section title typed as a plain paragraph ("Estrutura do Documento"), which
+    is kept (DIO-92). The name is taken from the cover
     (`MergeResult.candidateName`), because a merged CV's first heading is a
     front-matter title.
+  - "Página intencionalmente deixada em branco" lines are dropped everywhere.
+    The single-file path (`applyFormatting`) drops both too.
   - Leading front-matter sections after the Índice (abbreviations, lists,
     nota prévia, agradecimentos) stay front matter.
   - The rest of the master is body, demoted to chapter level like any chapter

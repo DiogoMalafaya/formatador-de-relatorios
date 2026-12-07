@@ -23,6 +23,7 @@
 
 import { blockText, headingLevelOf } from "./blocks.ts";
 import type { HtmlBlock } from "./blocks.ts";
+import { looksLikePersonName } from "../formatting/extractName.ts";
 
 /** Lowercase, accents stripped, whitespace collapsed — for title matching only. */
 export function normalizeForMatch(text: string): string {
@@ -85,6 +86,34 @@ export function splitMasterAfterToc(blocks: HtmlBlock[]): MasterAfterTocSplit {
   return { frontMatter: blocks, body: [] };
 }
 
+/**
+ * "Página intencionalmente deixada em branco": a note about the student's own
+ * pagination, which ours replaces (DIO-92).
+ */
+const BLANK_PAGE_NOTICE_PATTERN =
+  /^[([]? ?(esta )?(pagina|folha) (foi )?((intencionalmente|propositadamente) (deixada )?em branco|(deixada )?em branco (intencionalmente|propositadamente)) ?[.)\]]*$/;
+
+export function dropBlankPageNotices(blocks: HtmlBlock[]): HtmlBlock[] {
+  return blocks.filter(
+    (block) =>
+      block.tag !== "p" ||
+      /<img\b/i.test(block.html) ||
+      !BLANK_PAGE_NOTICE_PATTERN.test(normalizeForMatch(blockText(block.html))),
+  );
+}
+
+/**
+ * A section title typed as a plain paragraph. It ends the cover even though
+ * it is no heading (DIO-92).
+ */
+const SECTION_LABEL_PATTERN =
+  /^(estrutura (do|deste) (documento|curriculo|relatorio|cv)|resumo( do curriculo)?|introducao|identificacao|dados (pessoais|biograficos)|nota biografica)$/;
+
+function isSectionLabel(block: HtmlBlock): boolean {
+  const text = blockText(block.html);
+  return SECTION_LABEL_PATTERN.test(normalizeForMatch(text)) || isFrontMatterTitle(text);
+}
+
 /** A cover is a short run of short lines. Anything longer is content. */
 const MAX_COVER_BLOCKS = 12;
 const MAX_COVER_LINE_LENGTH = 160;
@@ -95,7 +124,7 @@ const COVER_TITLE_PATTERN = /\bcurriculum vit(ae|æ|e)(?![a-z])/;
 /** Lines on a cover that are labels, not the candidate's name. */
 const NOT_A_NAME_PATTERNS: readonly RegExp[] = [
   COVER_TITLE_PATTERN,
-  /\b(internato|especialidade|formacao|exame|prova|volume|hospital|centro hospitalar|unidade local|servico|colegio|ordem dos medicos)\b/,
+  /\b(internato|assinatura|especialidade|formacao|exame|prova|volume|hospital|centro hospitalar|unidade local|servico|colegio|ordem dos medicos)\b/,
   /\d/,
 ];
 
@@ -107,14 +136,16 @@ export interface SourceCover {
 }
 
 /**
- * The source cover: the leading run of non-heading blocks of the master,
- * when that run is short, made of short lines, and says "Curriculum Vitae".
+ * The source cover: the leading run of blocks of the master up to its first
+ * heading or section title, when that run is short, made of short lines, and says "Curriculum Vitae".
  * Without that phrase the run is left alone. It might be an epigraph or a
  * note, and dropping student content on a guess is the worst failure mode.
  */
 export function detectSourceCover(blocks: HtmlBlock[]): SourceCover | undefined {
   let end = 0;
-  while (end < blocks.length && headingLevelOf(blocks[end].tag) === undefined) end += 1;
+  while (end < blocks.length && headingLevelOf(blocks[end].tag) === undefined && !isSectionLabel(blocks[end])) {
+    end += 1;
+  }
 
   const run = blocks.slice(0, end).filter((block) => blockText(block.html).length > 0);
   if (run.length === 0 || run.length > MAX_COVER_BLOCKS) return undefined;
@@ -125,10 +156,15 @@ export function detectSourceCover(blocks: HtmlBlock[]): SourceCover | undefined 
   const texts = run.map((block) => blockText(block.html));
   if (!texts.some((text) => COVER_TITLE_PATTERN.test(normalizeForMatch(text)))) return undefined;
 
-  const candidateName = texts.find(
-    (text) =>
-      text.length <= MAX_NAME_LENGTH &&
-      !NOT_A_NAME_PATTERNS.some((pattern) => pattern.test(normalizeForMatch(text))),
-  );
+  // The name often shares its paragraph with the internato, after a line break.
+  // It has to look like one: "USF Lagoa | ULS Matosinhos" is also a cover line.
+  const candidateName = run
+    .flatMap((block) => block.html.split(/<br\s*\/?>/i).map(blockText))
+    .find(
+      (text) =>
+        text.length <= MAX_NAME_LENGTH &&
+        looksLikePersonName(text) &&
+        !NOT_A_NAME_PATTERNS.some((pattern) => pattern.test(normalizeForMatch(text))),
+    );
   return { blockCount: end, ...(candidateName ? { candidateName } : {}) };
 }

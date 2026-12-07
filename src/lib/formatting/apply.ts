@@ -18,7 +18,9 @@ import { parseDocxDocument } from "./parseDocx.ts";
 import { TableDesigner } from "./tables.ts";
 import { FigureDesigner } from "./figures.ts";
 import { applyImagePolicy } from "./images.ts";
-import { splitTopLevelBlocks } from "../merge/blocks.ts";
+import { blockText, splitTopLevelBlocks } from "../merge/blocks.ts";
+import { detectSourceCover, dropBlankPageNotices } from "../merge/frontMatter.ts";
+import { sourceCoverReplacedWarning } from "../merge/warnings.ts";
 import type { ParsedDocument } from "./parseDocx.ts";
 import { dropLeadingDocumentTitle, extractCandidateName } from "./extractName.ts";
 import { getRuleSet } from "./ruleSet.ts";
@@ -165,7 +167,16 @@ export async function applyFormatting(
   // The name is read before the title goes: it can depend on what sits under it.
   const extractedCandidateName = extractCandidateName(parsed);
   const blocks = splitTopLevelBlocks(policy.html);
-  const untitled = dropLeadingDocumentTitle(blocks);
+  // The student's own cover and blank-page notes go, as in the merge (DIO-92).
+  const written = dropBlankPageNotices(blocks);
+  const cover = detectSourceCover(written);
+  // Never down to nothing: a file that is all "cover" is the content.
+  const coverless =
+    cover && written.slice(cover.blockCount).some((block) => blockText(block.html).length > 0)
+      ? written.slice(cover.blockCount)
+      : written;
+  if (coverless !== written) extraWarnings.push(sourceCoverReplacedWarning());
+  const untitled = dropLeadingDocumentTitle(coverless);
   let html = untitled.length === blocks.length ? policy.html : untitled.map((block) => block.html).join("");
 
   if (/<table[\s>]|<img\b/i.test(html)) {
