@@ -89,15 +89,19 @@ export default function Workspace({
         <div className={styles.previewCol}>
           <div className={styles.previewCard}>
             <div className={styles.previewHeader}>
-              <h3 className={styles.previewTitle}>Pré-visualização</h3>
+              <h3 className={styles.previewTitle}>
+                {paid ? "O teu currículo" : "Pré-visualização"}
+              </h3>
               <p className={styles.previewHint}>
-                Gratuita, com marca de água. Se mudares o tema ou a capa, gera
-                uma nova pré-visualização.
+                {paid
+                  ? "A versão final, sem marca de água, depois de confirmado o pagamento."
+                  : "Gratuita, com marca de água. Se mudares o tema ou a capa, gera uma nova pré-visualização."}
               </p>
             </div>
             <div className={styles.previewSlot}>
               <PreviewPane
                 key={`${coverId}|${themeId}|${JSON.stringify(coverDetails ?? {})}|${layoutVersion}`}
+                paid={paid}
                 onRendered={onRendered}
               />
             </div>

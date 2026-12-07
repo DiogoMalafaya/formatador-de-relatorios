@@ -344,6 +344,10 @@ rely on a system font: it works on a Mac and silently breaks in production.
   release. `viewerMath.ts` holds the pure zoom/visibility math and is tested.
   **No download/print affordance on the watermarked preview**, and the viewer
   must never introduce a path to the clean PDF.
+- **After payment** (DIO-89): `PaymentSuccessModal` greets the
+  `?pagamento=sucesso` return with the download, and `PreviewPane` shows the
+  paid PDF by itself, fetched from the payment-gated download route. Both wait
+  for the session record to say paid (`usePaymentConfirmation`).
 - **Design system:** `src/app/globals.css` mirrors the **Lauda** design system's
   `tokens.json` one-to-one (Plus Jakarta Sans + Instrument Serif; display
   weights are regular 400). Shared pill buttons/status lines live in
