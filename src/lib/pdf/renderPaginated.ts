@@ -20,6 +20,7 @@
 
 import { documentTheme } from "../themes/index.ts";
 import { launchBrowser } from "./browser.ts";
+import { fitToFrame } from "./fitToFrame.ts";
 import { extractPageMap } from "./pageMap.ts";
 import {
   buildPageLabels,
@@ -186,6 +187,7 @@ export async function renderPaginatedPdf(
       // Embedded faces load asynchronously; printing (and measuring the page
       // map) before they're ready would paginate in a fallback font.
       await page.evaluate(() => globalThis.document.fonts.ready);
+      await fitToFrame(page, ruleSet.margins);
       pdfBytes = Buffer.from(
         await page.pdf({
           format: "A4",

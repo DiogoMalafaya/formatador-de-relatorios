@@ -314,9 +314,11 @@ rely on a system font: it works on a Mac and silently breaks in production.
   failure, actual/baseline/diff images go to `.visual-diff/` (gitignored, a CI
   artifact). After an intended visual change, run `npm run test:visual:update`
   and review the PNG diff in the PR. Baselines come only from the corpus.
-- Chromium **clips** overflowing content at the content box instead of drawing
-  it in the margin. So the PDF margin check can't see a too-wide table; that
-  has to be detected at layout time (DIO-48).
+- Content wider than the text frame makes Chromium's `printToPDF` **shrink
+  every page** to fit it, so the margin check can't see it and the size check
+  skips typography-silent profiles. Links and long words wrap through CSS, and
+  too-wide tables are fitted at layout time (`pdf/fitToFrame.ts`, DIO-90).
+  Any new print path must call it.
 
 ## Frontend
 
