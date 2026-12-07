@@ -62,7 +62,12 @@ body {
   color: ${ruleSet.font.color};
   background: ${ruleSet.page.color};
   line-height: ${ruleSet.lineSpacing};
+  /* Anything wider than the frame makes Chromium shrink every page (DIO-90). */
+  overflow-wrap: break-word;
 }
+
+/* A link may break anywhere, in table cells too, where break-word can't. */
+a[href^="http"], a[href^="mailto:"] { overflow-wrap: anywhere; }
 
 ${BODY_TYPOGRAPHY_CSS}
 
@@ -125,6 +130,9 @@ th, td {
   border-bottom: ${TABLE_TOKENS.ruleWidth} solid ${TABLE_TOKENS.rowRule};
 }
 th p, td p { margin: 0; }
+/* Only on tables too wide for the frame (pdf/fitToFrame.ts). */
+table.table-fit-tight th, table.table-fit-tight td { padding-left: 0.1em; padding-right: 0.1em; }
+table.table-fit-wrap th, table.table-fit-wrap td { overflow-wrap: anywhere; }
 thead th {
   background: ${headerFill};
   color: ${headerText};
