@@ -115,6 +115,8 @@ export function coverBaseCss(tokens: CoverTokens): string {
   font-weight: ${tokens.displayItalic ? "normal" : "bold"};
   line-height: 1.1;
   color: #000;
+  /* No lone last word on a wrapped name (DIO-83). */
+  text-wrap: balance;
 }
 .cover-page .cover-kicker {
   font-size: 10.5pt;

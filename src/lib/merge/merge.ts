@@ -42,6 +42,7 @@ import {
   renderTocHtml,
 } from "./toc.ts";
 import type { CaptionListKind } from "./toc.ts";
+import { dropLeadingDocumentTitle } from "../formatting/extractName.ts";
 import { detectSourceCover, normalizeForMatch, splitMasterAfterToc } from "./frontMatter.ts";
 import { convertAbbreviationLists } from "./glossary.ts";
 import { SectionNumberer, sectionNumberHtml, stripManualNumber } from "./numbering.ts";
@@ -108,6 +109,9 @@ export function mergeDocuments(
     masterBlocks = masterBlocks.slice(sourceCover.blockCount);
     warnings.push(sourceCoverReplacedWarning());
   }
+  // A title in Word's Title style isn't part of that run, but is just as
+  // much a repeat of our cover (DIO-83).
+  masterBlocks = dropLeadingDocumentTitle(masterBlocks);
 
   const staleToc = detectStaleToc(masterBlocks);
 

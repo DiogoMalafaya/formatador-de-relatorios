@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import {
   COVER_DETAIL_LABELS_PT,
@@ -34,12 +34,7 @@ type FieldKey = keyof CoverDetails;
 const FIELDS: { key: FieldKey; required: boolean; hintPt?: string; autoComplete?: string }[] = [
   { key: "hospital", required: true, hintPt: "Por exemplo, Hospital de Santa Maria." },
   { key: "city", required: true, autoComplete: "address-level2" },
-  {
-    key: "candidateName",
-    required: false,
-    autoComplete: "name",
-    hintPt: "Se ficar em branco, usamos o nome que encontrámos no teu documento.",
-  },
+  { key: "candidateName", required: false, autoComplete: "name" },
   { key: "orientador", required: false, hintPt: "Aparece por baixo da linha para a assinatura, na página de rosto." },
   { key: "diretor", required: false, hintPt: "Idem. Em branco, fica só a linha para assinar." },
 ];
@@ -55,6 +50,35 @@ export default function CoverDetailsForm({ initialDetails, onSaved }: CoverDetai
   const [status, setStatus] = useState<Status>(
     isCoverDetailsComplete(initialDetails) ? { kind: "saved" } : { kind: "idle" },
   );
+
+  // Shows the name found in the documents, to confirm or correct (DIO-83).
+  const [detectedName, setDetectedName] = useState<string | null>();
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/session/cover-details")
+      .then((response) => response.json())
+      .then((body: { ok: boolean; detectedName?: string | null }) => {
+        if (cancelled || !body.ok) return;
+        const found = body.detectedName?.slice(0, COVER_DETAIL_MAX_LENGTH) ?? null;
+        setDetectedName(found);
+        if (found) {
+          setValues((current) => (current.candidateName ? current : { ...current, candidateName: found }));
+        }
+      })
+      // Without it the field just stays blank, which renders the same name.
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function nameHintPt(): string | undefined {
+    if (detectedName === null) return "Não encontrámos o teu nome no documento. Escreve-o aqui.";
+    if (detectedName && values.candidateName === detectedName) {
+      return "Encontrámos este nome no teu documento. Confirma ou corrige antes de guardar.";
+    }
+    return "Se ficar em branco, usamos o nome que encontrarmos no teu documento.";
+  }
 
   function update(key: FieldKey, value: string) {
     setValues((current) => ({ ...current, [key]: value }));
@@ -88,8 +112,9 @@ export default function CoverDetailsForm({ initialDetails, onSaved }: CoverDetai
     <form className={styles.form} onSubmit={(event) => void handleSubmit(event)}>
       <p className={styles.label}>Dados da capa e da página de rosto</p>
       <div className={styles.grid}>
-        {FIELDS.map(({ key, required, hintPt, autoComplete }) => {
+        {FIELDS.map(({ key, required, hintPt: fieldHintPt, autoComplete }) => {
           const id = `cover-detail-${key}`;
+          const hintPt = key === "candidateName" ? nameHintPt() : fieldHintPt;
           return (
             <div key={key} className={styles.field}>
               <label htmlFor={id} className={styles.fieldLabel}>

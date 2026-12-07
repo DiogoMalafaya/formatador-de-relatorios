@@ -6,9 +6,10 @@ import {
 } from "../formatting/apply.ts";
 import { parseDocxDocument } from "../formatting/parseDocx.ts";
 import { getRuleSet, HOUSE_RULE_SET_ID } from "../formatting/ruleSet.ts";
+import { extractCandidateName } from "../formatting/extractName.ts";
 import { withSourceFilename } from "../formatting/warnings.ts";
 import { getSpecialtyById, resolveRuleSetId } from "../specialties/index.ts";
-import { mergeCoverWithDocument, resolveCandidateName } from "../covers/merge.ts";
+import { FALLBACK_CANDIDATE_NAME, mergeCoverWithDocument, resolveCandidateName } from "../covers/merge.ts";
 import { formatLocalDeFormacao } from "../covers/details.ts";
 import type { CoverDetails } from "../covers/details.ts";
 import { mergeDocuments, GENERATED_TOC_CSS } from "../merge/index.ts";
@@ -126,6 +127,15 @@ export async function prepareDocument(session: SessionRecord, options: PrepareOp
   });
 }
 
+/**
+ * The name the render would use if the student typed none (DIO-83), for the
+ * wizard to show for confirmation. Undefined when the documents give none.
+ */
+export async function detectCandidateName(session: SessionRecord): Promise<string | undefined> {
+  const { candidateName } = await prepareDocument({ ...session, coverDetails: undefined });
+  return candidateName === FALLBACK_CANDIDATE_NAME ? undefined : candidateName;
+}
+
 /** What the generated cover and rosto need from the session (DIO-50). */
 function coverOptionsFor(session: SessionRecord): CoverOptions {
   const specialtyNamePt = session.specialtyId ? getSpecialtyById(session.specialtyId)?.name : undefined;
@@ -207,12 +217,15 @@ export function assembleMultiFileDocument(options: AssembleOptions): PreparedDoc
   });
 
   // The merged document's first heading is a front-matter title, so the
-  // name read off the master's own cover (DIO-45) wins over extraction.
+  // name read off the master's own cover (DIO-45) wins over extraction, then
+  // the master as uploaded, before its title was dropped (DIO-83).
   return withCover(
     {
       ...formatted,
       css: `${formatted.css}\n${GENERATED_TOC_CSS}\n${GLOSSARY_CSS}`,
-      extractedCandidateName: merged.candidateName ?? formatted.extractedCandidateName,
+      extractedCandidateName: merged.candidateName ??
+        extractCandidateName(sources[masterPosition].document) ??
+        formatted.extractedCandidateName,
     },
     {
       coverId: options.coverId,
