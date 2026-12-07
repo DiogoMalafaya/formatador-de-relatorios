@@ -45,9 +45,21 @@ describe("extractCandidateName under a document title (DIO-83)", () => {
     assert.equal(await nameOf(children), "Interno Teste QA");
   });
 
+  test("stops the «Nome:» line at the next field on it", async () => {
+    const children = [paragraph("Curriculum Vitæ"), paragraph("Nome: Maria da Silva | Data de Nascimento: 6 de julho de 1995")];
+    assert.equal(await nameOf(children), "Maria da Silva");
+  });
+
   test("takes the name written under the title", async () => {
     const children = [paragraph("Curriculum Vitae"), paragraph("Maria da Silva"), heading(1, "Introdução")];
     assert.equal(await nameOf(children), "Maria da Silva");
+  });
+
+  test("reads only the first line of the paragraph under the title", async () => {
+    const lines = new Paragraph({
+      children: [new TextRun("Maria da Silva"), new TextRun({ text: "Internato de Medicina Geral", break: 1 })],
+    });
+    assert.equal(await nameOf([paragraph("Curriculum Vitæ"), lines]), "Maria da Silva");
   });
 
   test("finds none rather than using the title or a section heading", async () => {

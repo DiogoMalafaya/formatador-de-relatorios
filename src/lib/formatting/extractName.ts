@@ -21,6 +21,8 @@ const MAX_TITLE_LENGTH = 100;
 const LABEL_SEARCH_BLOCKS = 40;
 
 const NAME_LABEL_PATTERN = /^nome(?: completo)?\s*:\s*(.+)$/i;
+/** Ends the name when more details share its line: "Nome: X | Data de Nascimento: …". */
+const FIELD_SEPARATOR_PATTERN = /[|;•]| [-–—] /;
 const DOCUMENT_TITLE_PATTERN = /^curriculum vit(ae|æ|e)(?![a-z])/;
 
 /** Matched against the accent-less, lowercased line. */
@@ -62,7 +64,7 @@ function labelledName(html: string): string | undefined {
     // A "Nome:" line can sit in a list or table, or share a paragraph via line breaks.
     .flatMap((block) => block.html.split(/<br\s*\/?>|<\/(?:p|li|td|th)>/i));
   for (const line of lines) {
-    const name = NAME_LABEL_PATTERN.exec(plainText(line))?.[1].trim();
+    const name = NAME_LABEL_PATTERN.exec(plainText(line))?.[1].split(FIELD_SEPARATOR_PATTERN)[0].trim();
     if (isPossibleName(name)) return name;
   }
   return undefined;
@@ -73,7 +75,8 @@ function nameUnderTitle(blocks: HtmlBlock[]): string | undefined {
   if (written.length < 2 || !isDocumentTitle(written[0])) return undefined;
   const next = written[1];
   if (headingLevelOf(next.tag) !== undefined) return undefined;
-  const text = blockText(next.html);
+  // The internship or specialty often follows the name after a line break.
+  const text = plainText(next.html.split(/<br\s*\/?>/i)[0]);
   const looksLikeName = /^\p{Lu}[\p{L}'’-]+( (d[aeo]s?|e|\p{Lu}[\p{L}'’-]*\.?)){1,7}$/u.test(text);
   return looksLikeName && isPossibleName(text) ? text : undefined;
 }
