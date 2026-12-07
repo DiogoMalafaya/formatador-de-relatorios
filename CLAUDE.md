@@ -156,7 +156,10 @@ why DIO-40/41/42 exist.
 - **One file, no Índice** (`merge/singleDocument.ts`, DIO-86): a lone .docx
   with headings and no table of contents of its own goes through the same
   merge and two-pass render, for the generated Índice and section numbers. A
-  lone file with its own TOC still passes through untouched (DIO-91).
+  lone file with a hand-typed Índice still passes through untouched.
+- **Word's own TOC** (`merge/wordToc.ts`, DIO-91) is always replaced by the
+  generated Índice, and its entry levels override the heading styles. A lone
+  file with one keeps its typed section numbers and gets none of ours.
 - **Master classification** (`merge/frontMatter.ts`, DIO-45):
   - The master's own cover lines are dropped, since our cover replaces them. A
     run of short lines saying "Curriculum Vitae" counts as a cover; without

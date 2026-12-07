@@ -23,6 +23,9 @@ const STYLE_MAP = [
   "p[style-name='caption'] => p.caption:fresh",
   "p[style-name='Caption'] => p.caption:fresh",
   "p[style-name='Legenda'] => p.caption:fresh",
+  // Word's table of contents: the class keeps each line's level (DIO-91).
+  "p[style-name='TOC Heading'] => p:fresh",
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((level) => `p[style-name='toc ${level}'] => p.toc-level-${level}:fresh`),
 ];
 
 export interface ParsedDocument {

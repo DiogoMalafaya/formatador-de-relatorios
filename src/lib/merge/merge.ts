@@ -8,7 +8,8 @@
  *      its front matter split out: everything up to its Índice, plus any
  *      leading front-matter sections after it (abbreviations, lists…, see
  *      `frontMatter.ts`, DIO-45). A stale Índice is removed and its position
- *      taken by the generated one. The rest of the master is body, demoted
+ *      taken by the generated one (a Word TOC also sets the heading levels,
+ *      `wordToc.ts`, DIO-91). The rest of the master is body, demoted
  *      to chapter level like any chapter file.
  *   2. Each chapter's top heading is demoted to its assigned depth so it slots
  *      into the section hierarchy instead of becoming a new H1, preserving the
@@ -46,6 +47,8 @@ import { dropLeadingDocumentTitle } from "../formatting/extractName.ts";
 import { detectSourceCover, normalizeForMatch, splitMasterAfterToc } from "./frontMatter.ts";
 import { convertAbbreviationLists } from "./glossary.ts";
 import { outlinesSingleDocument, splitSingleDocument } from "./singleDocument.ts";
+import { applyTocOutline, detectWordToc } from "./wordToc.ts";
+import type { WordToc } from "./wordToc.ts";
 import { SectionNumberer, sectionNumberHtml, stripManualNumber } from "./numbering.ts";
 import { sourceCoverReplacedWarning, staleCaptionListReplacedWarning, staleTocReplacedWarning } from "./warnings.ts";
 import { TableDesigner } from "../formatting/tables.ts";
@@ -71,7 +74,7 @@ export function mergeDocuments(
   options: MergeOptions = {},
 ): MergeResult {
   if (chapters.length === 0 && !outlinesSingleDocument(master.document.html)) {
-    // A single document with its own Índice, or with no sections to list:
+    // A single document with a hand-typed Índice, or with no sections to list:
     // nothing to merge or renumber, so it passes through byte-identical.
     return {
       document: master.document,
@@ -104,7 +107,7 @@ export function mergeDocuments(
 
   // Our generated cover replaces the master's own; keep its name line, since
   // the first heading of a merged CV is a front-matter title, not the name.
-  const sourceCover = detectSourceCover(masterBlocks);
+  const sourceCover = detectSourceCover(masterBlocks.slice(0, detectWordToc(masterBlocks)?.startIndex));
   if (sourceCover) {
     masterBlocks = masterBlocks.slice(sourceCover.blockCount);
     warnings.push(sourceCoverReplacedWarning());
@@ -113,14 +116,16 @@ export function mergeDocuments(
   // much a repeat of our cover (DIO-83).
   masterBlocks = dropLeadingDocumentTitle(masterBlocks);
 
-  const staleToc = detectStaleToc(masterBlocks);
+  const wordToc = detectWordToc(masterBlocks);
+  const staleToc = wordToc ?? detectStaleToc(masterBlocks);
 
   let frontMatterBlocks: HtmlBlock[];
   let afterTocFrontMatterBlocks: HtmlBlock[] = [];
   let masterBodyBlocks: HtmlBlock[] = [];
   if (staleToc) {
     frontMatterBlocks = masterBlocks.slice(0, staleToc.startIndex);
-    const split = splitMasterAfterToc(masterBlocks.slice(staleToc.endIndex + 1));
+    const afterToc = masterBlocks.slice(staleToc.endIndex + 1);
+    const split = splitMasterAfterToc(wordToc ? applyTocOutline(afterToc, wordToc.entries) : afterToc);
     afterTocFrontMatterBlocks = split.frontMatter;
     masterBodyBlocks = split.body;
     warnings.push(staleTocReplacedWarning());
@@ -170,7 +175,11 @@ export function mergeDocuments(
   // chapter before it.
   const bodySourceIds = [...(masterBodyBlocks.length > 0 ? [master.id] : []), ...chapters.map((chapter) => chapter.id)];
   const bodyTopLevel = Math.min(...bodySourceIds.map(chapterLevelFor));
-  const numberer = new SectionNumberer(options.sectionNumbering ?? "decimal");
+  // A lone file with a Word TOC is already a finished outline: its typed
+  // numbers stay, since renumbering from the heading levels can contradict
+  // them (DIO-91).
+  const keepOwnNumbers = wordToc !== undefined && chapters.length === 0;
+  const numberer = new SectionNumberer(keepOwnNumbers ? "none" : (options.sectionNumbering ?? "decimal"));
 
   const bodyPart = (sourceId: string, blocks: HtmlBlock[]) => {
     const targetLevel = chapterLevelFor(sourceId);
@@ -267,7 +276,10 @@ export function mergeDocuments(
   }
 
   // --- generated Índice at the stale TOC's position -----------------------
-  const tocEntries = buildTocEntries(headings, { depth: options.tocDepth });
+  const tocEntries = buildTocEntries(
+    wordToc ? withinWordTocDepth(headings, wordToc, master.id, masterBodyBlocks, chapterLevelFor(master.id)) : headings,
+    { depth: options.tocDepth },
+  );
   const tocHtml = renderTocHtml(tocEntries);
 
   const mergedHtml = [
@@ -309,6 +321,27 @@ export function mergeDocuments(
     passthrough: false,
     ...(sourceCover?.candidateName ? { candidateName: sourceCover.candidateName } : {}),
   };
+}
+
+/**
+ * Leaves out of the Índice the master's body headings deeper than anything
+ * the student's own TOC listed: their tiers close up under a shallow parent,
+ * so `tocDepth` alone would let them in.
+ */
+function withinWordTocDepth(
+  headings: MergedHeading[],
+  wordToc: WordToc,
+  masterId: string,
+  bodyBlocks: HtmlBlock[],
+  chapterLevel: number,
+): MergedHeading[] {
+  const listed = Math.max(...wordToc.entries.map((entry) => entry.level ?? 6));
+  const shift = chapterLevel - Math.min(...bodyBlocks.map((block) => headingLevelOf(block.tag) ?? 6));
+  return headings.filter(
+    (heading) =>
+      heading.text.length > 0 &&
+      (heading.sourceId !== masterId || heading.numbering === "roman" || heading.level - shift <= listed),
+  );
 }
 
 const CAPTION_LIST_KINDS: readonly CaptionListKind[] = ["table", "figure"];
