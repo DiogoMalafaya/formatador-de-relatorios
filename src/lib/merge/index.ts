@@ -6,6 +6,7 @@
  */
 
 export { mergeDocuments } from "./merge.ts";
+export { outlinesSingleDocument } from "./singleDocument.ts";
 export {
   buildTocEntries,
   detectStaleToc,

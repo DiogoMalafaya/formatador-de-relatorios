@@ -45,6 +45,7 @@ import type { CaptionListKind } from "./toc.ts";
 import { dropLeadingDocumentTitle } from "../formatting/extractName.ts";
 import { detectSourceCover, normalizeForMatch, splitMasterAfterToc } from "./frontMatter.ts";
 import { convertAbbreviationLists } from "./glossary.ts";
+import { outlinesSingleDocument, splitSingleDocument } from "./singleDocument.ts";
 import { SectionNumberer, sectionNumberHtml, stripManualNumber } from "./numbering.ts";
 import { sourceCoverReplacedWarning, staleCaptionListReplacedWarning, staleTocReplacedWarning } from "./warnings.ts";
 import { TableDesigner } from "../formatting/tables.ts";
@@ -69,10 +70,9 @@ export function mergeDocuments(
   chapters: MergeSource[],
   options: MergeOptions = {},
 ): MergeResult {
-  if (chapters.length === 0) {
-    // Single-document upload: nothing to merge, nothing to renumber — the
-    // document passes through byte-identical and the single-file pipeline
-    // behaves exactly as it does today.
+  if (chapters.length === 0 && !outlinesSingleDocument(master.document.html)) {
+    // A single document with its own Índice, or with no sections to list:
+    // nothing to merge or renumber, so it passes through byte-identical.
     return {
       document: master.document,
       headings: [],
@@ -124,6 +124,10 @@ export function mergeDocuments(
     afterTocFrontMatterBlocks = split.frontMatter;
     masterBodyBlocks = split.body;
     warnings.push(staleTocReplacedWarning());
+  } else if (chapters.length === 0) {
+    // A lone file with no Índice (DIO-86): its own headings say where the
+    // body starts, and the Índice goes right before it.
+    ({ frontMatter: frontMatterBlocks, body: masterBodyBlocks } = splitSingleDocument(masterBlocks));
   } else {
     frontMatterBlocks = masterBlocks;
   }

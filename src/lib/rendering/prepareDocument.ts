@@ -12,7 +12,7 @@ import { getSpecialtyById, resolveRuleSetId } from "../specialties/index.ts";
 import { FALLBACK_CANDIDATE_NAME, mergeCoverWithDocument, resolveCandidateName } from "../covers/merge.ts";
 import { formatLocalDeFormacao } from "../covers/details.ts";
 import type { CoverDetails } from "../covers/details.ts";
-import { mergeDocuments, GENERATED_TOC_CSS } from "../merge/index.ts";
+import { mergeDocuments, outlinesSingleDocument, GENERATED_TOC_CSS } from "../merge/index.ts";
 import { GLOSSARY_CSS } from "../merge/glossary.ts";
 import type { MergedHeading, MergeSource } from "../merge/types.ts";
 import type { TableCaption } from "../formatting/tables.ts";
@@ -37,9 +37,10 @@ export interface PreparedDocument {
   /** "Hospital …, Cidade" as printed on the cover, when given (DIO-50) — for the compliance check. */
   localDeFormacao?: string;
   /**
-   * Present only for multi-file sessions: what the paginated two-pass render
-   * (DIO-42) needs beyond the document itself. Absent for a single source,
-   * which keeps the original single-file render path untouched.
+   * Present when the document went through the merge (several files, or one
+   * that gets a generated Índice): what the paginated two-pass render
+   * (DIO-42) needs beyond the document itself. Absent otherwise, which keeps
+   * the original single-file render path.
    */
   merge?: {
     headings: MergedHeading[];
@@ -70,7 +71,9 @@ export interface PrepareOptions {
  * pipelines: stored upload(s) → formatting → cover merge. The two diverge
  * after this — preview watermarks the result, final download doesn't.
  *
- * A single-file session takes exactly the pre-DIO-42 path. A multi-file
+ * A single file with headings and no Índice of its own goes through the
+ * merge too, for the generated Índice and section numbers (DIO-86); any other
+ * single file takes the pre-DIO-42 path. A multi-file
  * session parses every source, collects constraint warnings *per source* so
  * each finding names its original file (US10), merges the documento
  * principal with the ordered chapters (DIO-41), and formats the merged
@@ -92,6 +95,18 @@ export async function prepareDocument(session: SessionRecord, options: PrepareOp
     const sourceBuffer = await getObject(master.storageKey);
     if (!sourceBuffer) {
       throw new DocumentNotReadyError("uploaded file is no longer in storage");
+    }
+
+    const parsed = await parseDocxDocument(sourceBuffer);
+    if (outlinesSingleDocument(parsed.html)) {
+      return assembleMultiFileDocument({
+        sources: [{ id: `source-${master.index}`, filename: master.originalFilename, document: parsed }],
+        masterPosition: 0,
+        ruleSetId,
+        ...(session.themeId ? { themeId: session.themeId } : {}),
+        ...coverOptionsFor(session),
+        imagePlaceholders: options.imagePlaceholders ?? false,
+      });
     }
 
     const formatted = await applyFormatting(sourceBuffer, {
@@ -188,7 +203,8 @@ export function assembleMultiFileDocument(options: AssembleOptions): PreparedDoc
   const ruleSet = getRuleSet(ruleSetId);
   const perSourceWarnings = sources.flatMap((source) =>
     collectConstraintWarnings(source.document, ruleSet).map((warning) =>
-      withSourceFilename(warning, source.filename),
+      // With one file there is nothing to tell apart.
+      sources.length > 1 ? withSourceFilename(warning, source.filename) : warning,
     ),
   );
 

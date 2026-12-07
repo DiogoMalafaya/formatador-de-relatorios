@@ -153,6 +153,10 @@ why DIO-40/41/42 exist.
   assignment is **still an open product question** (PRD §12 Q2) — the API
   supports both, only the UI commits.
 - A stale Índice in the master is detected and replaced, with a pt-PT warning.
+- **One file, no Índice** (`merge/singleDocument.ts`, DIO-86): a lone .docx
+  with headings and no table of contents of its own goes through the same
+  merge and two-pass render, for the generated Índice and section numbers. A
+  lone file with its own TOC still passes through untouched (DIO-91).
 - **Master classification** (`merge/frontMatter.ts`, DIO-45):
   - The master's own cover lines are dropped, since our cover replaces them. A
     run of short lines saying "Curriculum Vitae" counts as a cover; without
