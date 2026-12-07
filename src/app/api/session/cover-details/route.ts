@@ -1,7 +1,23 @@
 import { updateSession } from "@/lib/session";
 import { getCurrentSession } from "@/lib/session/cookies";
 import { parseCoverDetails } from "@/lib/covers/details";
+import { detectCandidateName } from "@/lib/rendering/prepareDocument";
 import { SESSION_EXPIRED_PT, UNEXPECTED_ERROR_PT } from "@/lib/errors/messages";
+
+/**
+ * The name read from the uploaded documents (DIO-83), so the student can
+ * confirm it before paying. Null when none was found or it can't be read yet.
+ *
+ * Personal data: never logged.
+ */
+export async function GET() {
+  const session = await getCurrentSession();
+  if (!session) {
+    return Response.json({ ok: false, errorMessagePt: SESSION_EXPIRED_PT }, { status: 401 });
+  }
+  const detectedName = await detectCandidateName(session).catch(() => undefined);
+  return Response.json({ ok: true, detectedName: detectedName ?? null });
+}
 
 /**
  * Records the cover and página de rosto details (DIO-50): local de formação,

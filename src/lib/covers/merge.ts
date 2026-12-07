@@ -27,7 +27,7 @@ import { documentTheme } from "../themes/index.ts";
 import type { EffectiveTheme } from "../themes/index.ts";
 import { fontStack } from "../pdf/fontFamilies.ts";
 
-const FALLBACK_CANDIDATE_NAME = "Candidato(a)";
+export const FALLBACK_CANDIDATE_NAME = "Candidato(a)";
 
 /** Anchor of the marker before the rosto, so the paginated render can put it on a recto. */
 export const ROSTO_START_MARKER_ID = "dio50-rosto-start";

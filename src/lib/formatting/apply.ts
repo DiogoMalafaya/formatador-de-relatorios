@@ -20,7 +20,7 @@ import { FigureDesigner } from "./figures.ts";
 import { applyImagePolicy } from "./images.ts";
 import { splitTopLevelBlocks } from "../merge/blocks.ts";
 import type { ParsedDocument } from "./parseDocx.ts";
-import { extractCandidateName } from "./extractName.ts";
+import { dropLeadingDocumentTitle, extractCandidateName } from "./extractName.ts";
 import { getRuleSet } from "./ruleSet.ts";
 import type { FontFamily, RuleSet, TitleSizePt } from "./ruleSet.ts";
 import { buildRuleSetCss, resolveChoices } from "./styles.ts";
@@ -162,13 +162,18 @@ export async function applyFormatting(
   // No page map on this path, so low-resolution warnings can't name a page.
   const extraWarnings = policy.lowResolution.map((image) => imageLowResolutionWarning(image.ordinal, image.dpi));
 
-  if (!/<table[\s>]|<img\b/i.test(policy.html)) {
-    return formatParsedDocument({ ...parsed, html: policy.html }, options, { extraWarnings });
+  // The name is read before the title goes: it can depend on what sits under it.
+  const extractedCandidateName = extractCandidateName(parsed);
+  const blocks = splitTopLevelBlocks(policy.html);
+  const untitled = dropLeadingDocumentTitle(blocks);
+  let html = untitled.length === blocks.length ? policy.html : untitled.map((block) => block.html).join("");
+
+  if (/<table[\s>]|<img\b/i.test(html)) {
+    const numbering = "arabic";
+    html = new FigureDesigner()
+      .designBlocks(new TableDesigner().designBlocks(untitled, numbering), numbering)
+      .map((block) => block.html)
+      .join("\n");
   }
-  const numbering = "arabic";
-  const designed = new FigureDesigner()
-    .designBlocks(new TableDesigner().designBlocks(splitTopLevelBlocks(policy.html), numbering), numbering)
-    .map((block) => block.html)
-    .join("\n");
-  return formatParsedDocument({ ...parsed, html: designed }, options, { extraWarnings });
+  return { ...formatParsedDocument({ ...parsed, html }, options, { extraWarnings }), extractedCandidateName };
 }
