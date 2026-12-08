@@ -47,6 +47,9 @@ const CAPTION_PATTERNS: Readonly<Record<CaptionKind, RegExp>> = {
 
 export const MAX_CAPTION_LENGTH = 240;
 
+/** A source or legend line is never a caption, even in Word's Caption style (DIO-93). */
+const SOURCE_LINE_PATTERN = /^(fontes?|legenda|notas?)\s*[:.–—-]/;
+
 export function normalizeCaptionText(text: string): string {
   return text
     .normalize("NFD")
@@ -62,6 +65,7 @@ export function isCaptionBlock(block: HtmlBlock | undefined, kind: CaptionKind):
   if (text.length === 0 || text.length > MAX_CAPTION_LENGTH) return false;
   const normalized = normalizeCaptionText(text);
   if (CAPTION_PATTERNS[kind].test(normalized)) return true;
+  if (SOURCE_LINE_PATTERN.test(normalized)) return false;
   const other: CaptionKind = kind === "table" ? "figure" : "table";
   return /^<p[^>]*class="[^"]*\bcaption\b/.test(block.html) && !CAPTION_PATTERNS[other].test(normalized);
 }

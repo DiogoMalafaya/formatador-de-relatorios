@@ -201,3 +201,45 @@ describe("through mammoth", () => {
     assert.match(out[1].html, /^<table class="designed-table table-keep"><thead>/);
   });
 });
+
+describe("captions Word left away from their table (DIO-93)", () => {
+  const table = "<table><tr><td>Ano</td><td>Consultas</td></tr><tr><td>2025</td><td>12</td></tr></table>";
+  const design = (html: string) => {
+    const designer = new TableDesigner();
+    const out = designer.designBlocks(splitTopLevelBlocks(html), "arabic").map((block) => block.html).join("");
+    return { out, texts: designer.captions.map((caption) => caption.text) };
+  };
+
+  test("takes a title row, keeping Quadro out of the Tabela sequence", () => {
+    const titled = table.replace("<tr>", '<tr><td colspan="2"><p>Quadro 1: Plano de formação</p></td></tr><tr>');
+    const { out, texts } = design(`${titled}<p>Tabela 1: Casuística</p>${table}`);
+    assert.deepEqual(texts, ["Quadro 1. Plano de formação", "Tabela 1. Casuística"]);
+    assert.equal(out.split("Plano de formação").length, 2, "the title row is not repeated");
+  });
+
+  test("looks past a figure caption and a source line", () => {
+    const { out, texts } = design(
+      `<p>Tabela 3: Diagnósticos</p><p class="caption">Figura 5: ${"texto corrido ".repeat(30)}</p>` +
+        `<p>Fonte: registos próprios</p>${table}`,
+    );
+    assert.deepEqual(texts, ["Tabela 1. Diagnósticos"]);
+    assert.equal(out.split("Diagnósticos").length, 2);
+    assert.ok(out.indexOf("Figura 5") < out.indexOf("table-caption"));
+  });
+
+  test("splits a caption run into the end of a paragraph", () => {
+    const { out, texts } = design(
+      `<p>Os achados estão na tabela seguinte.      <strong>Tabela 2: </strong>Complicações</p>${table}`,
+    );
+    assert.deepEqual(texts, ["Tabela 1. Complicações"]);
+    assert.ok(out.startsWith("<p>Os achados estão na tabela seguinte.</p>"));
+    assert.equal(out.split("Complicações").length, 2);
+  });
+
+  test("leaves prose alone, and a source line is no caption", () => {
+    const html =
+      `<p>Tabela 4: Antiga</p><p>Um parágrafo de texto.</p>${table}` +
+      `<p>Ver <strong>Tabela 4:</strong> em anexo.</p>${table}<p class="caption">Fonte: registos</p>`;
+    assert.deepEqual(design(html).texts, []);
+  });
+});
