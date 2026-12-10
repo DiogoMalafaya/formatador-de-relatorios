@@ -453,9 +453,10 @@ production Firestore is unaffected and the `setSessionStore` test seam still wor
 - **Front matter** (DIO-50): the wizard's Capa step also collects the local de
   formação (hospital + city, required) and optional signatories/name override
   (`session.coverDetails`, `src/lib/covers/details.ts`). `covers/merge.ts`
-  generates the cover's four fields, a página de rosto on a recto and, where
-  the profile requires it (`ruleSet.frontMatter`, MFR), signature blocks and
-  the candidate's last-page signature — wet-signature lines only (PRD Q10).
+  generates the cover's four fields, a página de rosto on a recto with both
+  signature blocks in every profile (names optional, DIO-84) and, where the
+  profile requires it (`ruleSet.frontMatter`, MFR), the candidate's last-page
+  signature — wet-signature lines only (PRD Q10).
   Abbreviation lists become a glossary only when every line parses
   (`merge/glossary.ts`); a dedication/epigraph opens alone on a recto.
 - **Body typography** (DIO-52, `src/lib/formatting/typography.ts`): classless

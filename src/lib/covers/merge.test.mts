@@ -101,14 +101,21 @@ describe("mergeCoverWithDocument", () => {
       assert.ok(merged.html.indexOf("candidate-signature") > merged.html.indexOf("Corpo."), "signed after the content");
     });
 
-    test("elsewhere, rosto signatures only when the student named a signatory; no candidate signature", async () => {
-      const unnamed = mergeCoverWithDocument(await formatted(HOUSE_RULE_SET_ID), {
-        details: { hospital: "H", city: "C" },
-      });
-      assert.doesNotMatch(unnamed.html, /signature-block/);
-      const named = mergeCoverWithDocument(await formatted(HOUSE_RULE_SET_ID), { details });
-      assert.match(named.html, /signature-blocks/);
-      assert.doesNotMatch(named.html, /candidate-signature/);
+    test("every profile gets both rosto signature lines when no signatory is named (DIO-84)", async () => {
+      for (const ruleSetId of [HOUSE_RULE_SET_ID, "pediatria", "mfr"]) {
+        const merged = mergeCoverWithDocument(await formatted(ruleSetId), {
+          details: { hospital: "H", city: "C" },
+        });
+        const rosto = merged.html.split('<section class="rosto-page">')[1].split("</section>")[0];
+        assert.equal(rosto.match(/class="signature-line"/g)?.length, 2, ruleSetId);
+        assert.match(rosto, /Orientador\(a\) de Formação<\/p><\/div>/, ruleSetId);
+        assert.match(rosto, /Diretor\(a\) do Serviço<\/p><\/div>/, ruleSetId);
+      }
+    });
+
+    test("no candidate signature where the profile doesn't require one", async () => {
+      const merged = mergeCoverWithDocument(await formatted(HOUSE_RULE_SET_ID), { details });
+      assert.doesNotMatch(merged.html, /candidate-signature/);
     });
 
     test("the name the student typed wins over the one read from the document", async () => {
