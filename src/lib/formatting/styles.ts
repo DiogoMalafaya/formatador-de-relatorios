@@ -75,6 +75,9 @@ ${fontFaceCss(choices.fontFamily)}${displayFaces}
 }
 
 body {
+  /* The @page margin is the whole margin: Chromium's default 8px body
+     margin would push the text block 0.21 cm further in (DIO-88). */
+  margin: 0;
   font-family: ${fontStack};
   font-size: ${ruleSet.font.sizePt}pt;
   color: ${ruleSet.font.color};
