@@ -12,6 +12,7 @@
 import mammoth from "mammoth";
 import { hashImage, imageAttributes, imagePixelSize, readImageExtents } from "./images.ts";
 import type { ParsedImage } from "./images.ts";
+import { summariseMammothWarnings } from "./mammothMessages.ts";
 
 const STYLE_MAP = [
   "p[style-name='Heading 1'] => h1:fresh",
@@ -79,9 +80,11 @@ export async function parseDocxDocument(buffer: Buffer): Promise<ParsedDocument>
   );
 
   const html = result.value;
-  const unsupportedStructures = result.messages
-    .filter((message) => message.type === "warning")
-    .map((message) => message.message);
+  // Raw mammoth messages are English and mostly about Word styles the student
+  // can't act on; only the ones that can change the output survive (DIO-97).
+  const unsupportedStructures = summariseMammothWarnings(
+    result.messages.filter((message) => message.type === "warning").map((message) => message.message),
+  );
 
   const { tableCount, nestedTableCount } = countTables(html);
   if (nestedTableCount > 0) {
