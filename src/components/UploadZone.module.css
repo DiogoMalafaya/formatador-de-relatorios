@@ -57,12 +57,14 @@
 }
 
 .zoneTitle {
+  display: block;
   max-width: 42ch;
   font: var(--type-heading-sm);
   color: var(--ink-900);
 }
 
 .zoneHint {
+  display: block;
   font: var(--type-body-sm);
   color: var(--ink-600);
 }
