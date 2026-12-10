@@ -483,6 +483,10 @@ production Firestore is unaffected and the `setSessionStore` test seam still wor
   first, and only where ours replaces them. Front matter is never numbered.
   The Índice lists to `tocDepth` tiers (default 3), styled by `toc-tier-N`.
   `sectionNumbering: "roman-chapters" | "none"` exists for the themes (DIO-56).
+- **mammoth's messages** (`formatting/mammothMessages.ts`, DIO-97) never reach
+  the student raw. Unmapped Word styles and VML drawing attributes (`o:lock`)
+  are dropped, since they can't change the output; the rest become one counted
+  pt-PT `unsupported-structure` detail per kind, each saying what to check.
 - **The merge path has only ever run against synthesised fixtures.** DIO-20
   should exercise it with a real multi-file corpus before launch.
 - The PRD for the DIO-37…42 initiative is at
