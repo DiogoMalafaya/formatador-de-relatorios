@@ -21,6 +21,7 @@
 import { documentTheme } from "../themes/index.ts";
 import { launchBrowser } from "./browser.ts";
 import { fitToFrame } from "./fitToFrame.ts";
+import { dropUnusedSoftHyphens } from "./softHyphens.ts";
 import { extractPageMap } from "./pageMap.ts";
 import {
   buildPageLabels,
@@ -188,6 +189,8 @@ export async function renderPaginatedPdf(
       // map) before they're ready would paginate in a fallback font.
       await page.evaluate(() => globalThis.document.fonts.ready);
       await fitToFrame(page, ruleSet.margins);
+      // Unbroken words must stay searchable in the PDF (DIO-87).
+      await dropUnusedSoftHyphens(page, ruleSet.margins);
       pdfBytes = Buffer.from(
         await page.pdf({
           format: "A4",

@@ -16,6 +16,7 @@
 import { PDFDocument } from "pdf-lib";
 import { launchBrowser } from "./browser.ts";
 import { fitToFrame } from "./fitToFrame.ts";
+import { dropUnusedSoftHyphens } from "./softHyphens.ts";
 import { buildHtmlDocument } from "./template.ts";
 import { furnitureLayout, stampPages } from "./stamp.ts";
 import type { FormattedDocument } from "../formatting/apply.ts";
@@ -41,6 +42,8 @@ export async function renderPdf(document: FormattedDocument, options: RenderPdfO
     // would lay the page out in a fallback font.
     await page.evaluate(() => globalThis.document.fonts.ready);
     await fitToFrame(page, ruleSet.margins);
+    // Unbroken words must stay searchable in the PDF (DIO-87).
+    await dropUnusedSoftHyphens(page, ruleSet.margins);
 
     const pdf = Buffer.from(
       await page.pdf({
