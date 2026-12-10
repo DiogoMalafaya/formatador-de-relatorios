@@ -37,6 +37,23 @@ export function resolveChoices(
   return { fontFamily, titleSizePt };
 }
 
+/**
+ * Font size of each heading tier. Where the profile states typography (MFR,
+ * Pediatria), every tier lands on a size the norm allows: h1 and h2 at the
+ * chosen title size, h3 at the body size. A size in between (13 pt under
+ * MFR) is in no norm (DIO-96). Merged CVs demote chapters to h2, so h2 is
+ * the chapter title and keeps the full title size. Where the profile is
+ * silent on typography, h2 steps down 1 pt for a clearer hierarchy.
+ */
+export function headingSizesPt(ruleSet: RuleSet, choices: RuleSetChoices): { h1: number; h2: number; h3: number } {
+  const typographyFree = ruleSet.silentOn.includes("typography");
+  return {
+    h1: choices.titleSizePt,
+    h2: typographyFree ? Math.max(choices.titleSizePt - 1, ruleSet.font.sizePt) : choices.titleSizePt,
+    h3: ruleSet.font.sizePt,
+  };
+}
+
 export function buildRuleSetCss(
   ruleSet: RuleSet,
   choices: RuleSetChoices,
@@ -45,6 +62,7 @@ export function buildRuleSetCss(
   // The norm's font, embedded from files we ship (DIO-46): serverless
   // Chromium has none of Arial, Times New Roman or Verdana installed.
   const fontStack = embeddedFontStack(choices.fontFamily);
+  const headingSizes = headingSizesPt(ruleSet, choices);
   // The cover's display face (DIO-56), when the profile lets it differ.
   const displayFaces = theme.displayFamily !== choices.fontFamily ? `\n${fontFaceCss(theme.displayFamily)}` : "";
 
@@ -74,7 +92,7 @@ ${BODY_TYPOGRAPHY_CSS}
 h1, h2, h3 {
   font-family: ${fontStack};
   font-weight: bold;
-  font-size: ${choices.titleSizePt}pt;
+  font-size: ${headingSizes.h1}pt;
 }
 
 /* A heading never ends a page: it travels with the lines that follow it, and
@@ -89,11 +107,11 @@ h1, h2, h3, h4, h5, h6 {
 p { orphans: 2; widows: 2; }
 
 h2 {
-  font-size: ${Math.max(choices.titleSizePt - 1, ruleSet.font.sizePt)}pt;
+  font-size: ${headingSizes.h2}pt;
 }
 
 h3 {
-  font-size: ${ruleSet.font.sizePt}pt;
+  font-size: ${headingSizes.h3}pt;
 }
 
 ${buildThemeAccentCss(theme)}

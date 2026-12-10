@@ -1,7 +1,8 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { getRuleSet } from "./ruleSet.ts";
-import { buildRuleSetCss, resolveChoices } from "./styles.ts";
+import { buildRuleSetCss, headingSizesPt, resolveChoices } from "./styles.ts";
+import { getAllRuleSets } from "./ruleSet.ts";
 
 describe("resolveChoices", () => {
   test("uses the rule set's defaults when nothing is requested", () => {
@@ -49,5 +50,34 @@ describe("buildRuleSetCss", () => {
     const css = buildRuleSetCss(ruleSet, { fontFamily: "Arial", titleSizePt: 12 });
     assert.match(css, /h1, h2, h3, h4, h5, h6 \{[^}]*break-after: avoid;[^}]*page-break-after: avoid;/);
     assert.match(css, /p \{ orphans: 2; widows: 2; \}/);
+  });
+});
+
+describe("headingSizesPt (DIO-96)", () => {
+  test("MFR subheadings use an allowed title size, never 13 pt", () => {
+    const ruleSet = getRuleSet("mfr");
+    assert.deepEqual(headingSizesPt(ruleSet, { fontFamily: "Times New Roman", titleSizePt: 14 }), { h1: 14, h2: 14, h3: 12 });
+    assert.deepEqual(headingSizesPt(ruleSet, { fontFamily: "Times New Roman", titleSizePt: 12 }), { h1: 12, h2: 12, h3: 12 });
+    const css = buildRuleSetCss(ruleSet, { fontFamily: "Times New Roman", titleSizePt: 14 });
+    assert.match(css, /h2 \{\s*font-size: 14pt;/);
+    assert.doesNotMatch(css, /font-size: 13pt/);
+  });
+
+  test("every profile that states typography keeps each heading at the body size or an allowed title size", () => {
+    for (const ruleSet of getAllRuleSets().filter((profile) => !profile.silentOn.includes("typography"))) {
+      const allowed = [ruleSet.font.sizePt, ...ruleSet.title.sizePt.options];
+      for (const titleSizePt of ruleSet.title.sizePt.options) {
+        const sizes = headingSizesPt(ruleSet, { fontFamily: ruleSet.font.family.default, titleSizePt });
+        for (const [tier, size] of Object.entries(sizes)) {
+          assert.ok(allowed.includes(size), `${ruleSet.id} ${tier} at ${size} pt (title ${titleSizePt})`);
+        }
+      }
+    }
+  });
+
+  test("a profile silent on typography keeps the stepped hierarchy", () => {
+    const ruleSet = getRuleSet("generic");
+    assert.ok(ruleSet.silentOn.includes("typography"));
+    assert.deepEqual(headingSizesPt(ruleSet, { fontFamily: "Times New Roman", titleSizePt: 14 }), { h1: 14, h2: 13, h3: 12 });
   });
 });

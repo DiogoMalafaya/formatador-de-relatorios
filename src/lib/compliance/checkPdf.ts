@@ -124,8 +124,10 @@ export async function checkPdfCompliance(pdf: Uint8Array, options: ComplianceOpt
       left: ruleSet.margins.leftCm * POINTS_PER_CM,
     };
     const sanctionTabs = chapterTabsAvailable(ruleSet);
-    const minSize = ruleSet.font.sizePt;
-    const maxSize = Math.max(ruleSet.font.sizePt, ...ruleSet.title.sizePt.options);
+    // Body text at the body size, titles at an allowed title size, nothing
+    // in between: 13 pt is neither 12 nor 14 under MFR (DIO-96).
+    const allowedSizes = [...new Set([ruleSet.font.sizePt, ...ruleSet.title.sizePt.options])].sort((a, b) => a - b);
+    const sizeAllowed = (size: number) => allowedSizes.some((allowed) => Math.abs(size - allowed) <= SIZE_TOLERANCE_PT);
 
     for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
       const page = await doc.getPage(pageNumber);
@@ -173,11 +175,11 @@ export async function checkPdfCompliance(pdf: Uint8Array, options: ComplianceOpt
       // The cover follows its own rules (checked below), not the body's sizes.
       if (checks("font-size", "typography") && pageNumber > 1) {
         const sizes = body.map((item) => Math.hypot(item.transform[0], item.transform[1]));
-        if (sizes.some((size) => size < minSize - SIZE_TOLERANCE_PT || size > maxSize + SIZE_TOLERANCE_PT)) {
+        if (sizes.some((size) => !sizeAllowed(size))) {
           violations.push({
             check: "font-size",
             page: pageNumber,
-            messagePt: `Página ${pageNumber}: há texto fora dos tamanhos permitidos (${minSize}–${maxSize} pt).`,
+            messagePt: `Página ${pageNumber}: há texto fora dos tamanhos permitidos (${allowedSizes.join(", ")} pt).`,
           });
         }
       }

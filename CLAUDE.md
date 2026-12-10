@@ -470,6 +470,10 @@ production Firestore is unaffected and the `setSessionStore` test seam still wor
   platform-dependent (Mac yes, serverless Linux no). Capitalised words, tables,
   headings and anything with a class are never hyphenated. "Label: value" lines
   get a bold label only in runs of ≥ 2. Size and line spacing are untouched.
+  **Heading sizes** (`headingSizesPt` in `styles.ts`, DIO-96): where a profile
+  states typography, h1 and h2 take the chosen title size and h3 the body size,
+  never a size in between (MFR once had 13 pt h2s). The checker's `font-size`
+  check accepts only the body size or an allowed title size, not a range.
   Justification is asserted on the *rendered PDF* (`justification.test.mts`,
   DIO-57): wrapped lines of a body paragraph must end flush right, single-file
   and golden-corpus paths, MFR and Pediatria, with a ragged-right control.
