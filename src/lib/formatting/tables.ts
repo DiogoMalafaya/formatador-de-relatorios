@@ -16,6 +16,11 @@
  *   order and given an anchor id, so the two-pass render can put exact page
  *   numbers in the generated Lista de tabelas. Uncaptioned tables are not
  *   numbered: a "Tabela 3." entry with no title would tell the jury nothing.
+ *   A caption Word left somewhere else is found too (DIO-93): in a title row
+ *   inside the table, a few figure captions or notes above it, or run into
+ *   the end of the paragraph before it. A "Quadro" title row keeps its own
+ *   "Quadro N" sequence, so the "Tabela N" numbers the text refers to don't
+ *   move.
  * - Legends/notes ("Legenda:", "Nota:", "Fonte:") right below a table get
  *   `.table-note`.
  *
@@ -47,6 +52,14 @@ const NOTE_PATTERN = /^(legenda|nota|notas|fonte|fontes|abreviaturas)\s*[:.–�
 const NUMERIC_PATTERN = /^[-+−]?\d[\d\s.,]*\s*%?$/;
 const EMPTY_CELL_PATTERN = /^[-–—]?$/;
 const TOTAL_PATTERN = /^(total|totais|subtotal)\b/;
+const TITLE_ROW_PATTERN = /^(tabela|quadro)\s*(n\.?\s*[oº°]\.?\s*)?\d+([.-]\d+)*\s*[.:–—-]/;
+/** A bold "Tabela 15:" after a line break or a run of spaces, closing a paragraph of prose. */
+const TRAILING_CAPTION_PATTERN =
+  /^(<p[^>]*>[\s\S]*?\S)(?:\s{3,}|\s*<br\s*\/?>\s*)(<strong>\s*(?:Tabela|Quadro)\s*\d+\s*[:.–—-][\s\S]*)<\/p>$/i;
+/** Matched whatever the length: Word can run a figure's caption into the prose after it. */
+const FIGURE_LEAD_PATTERN = /^(figura|fig\.|grafico|imagem)\s*\d+\s*[.:–—-]/;
+/** How many figure captions or notes may sit between a caption and its table. */
+const MAX_CAPTION_GAP = 3;
 
 const normalize = normalizeCaptionText;
 
@@ -63,37 +76,30 @@ export class TableDesigner {
     this.idPrefix = options.captionIdPrefix ?? DEFAULT_CAPTION_ID_PREFIX;
   }
 
-  designBlocks(blocks: readonly HtmlBlock[], numbering: PageNumbering): HtmlBlock[] {
-    const out: HtmlBlock[] = [];
+  designBlocks(input: readonly HtmlBlock[], numbering: PageNumbering): HtmlBlock[] {
+    const blocks = [...input];
+    // Every table's caption is found before anything is emitted: it may sit
+    // several blocks above, where it would otherwise be emitted as prose.
+    const found = findCaptions(blocks);
     const consumed = new Set<number>();
+    for (const { index } of found.values()) if (index !== undefined) consumed.add(index);
+    const out: HtmlBlock[] = [];
 
     for (let i = 0; i < blocks.length; i += 1) {
       if (consumed.has(i)) continue;
       const block = blocks[i];
-
       if (block.tag !== "table") {
-        // A caption immediately above a table is emitted with that table.
-        if (isTableCaption(block) && blocks[i + 1]?.tag === "table") continue;
         out.push(block);
         continue;
       }
 
-      const above = i > 0 && isTableCaption(blocks[i - 1]) && !consumed.has(i - 1) ? blocks[i - 1] : undefined;
-      // A caption below counts only when it isn't the caption *above* the next table.
-      const belowIndex = i + 1;
-      const below =
-        !above && isTableCaption(blocks[belowIndex]) && blocks[belowIndex + 1]?.tag !== "table"
-          ? blocks[belowIndex]
-          : undefined;
-      if (below) consumed.add(belowIndex);
+      const caption = found.get(i);
+      if (caption) out.push({ tag: "p", html: this.captionHtml(caption.block, numbering, caption.titleRow) });
+      out.push({ tag: "table", html: designTableHtml(caption?.tableHtml ?? block.html) });
 
-      const captionBlock = above ?? below;
-      if (captionBlock) out.push({ tag: "p", html: this.captionHtml(captionBlock, numbering) });
-      out.push({ tag: "table", html: designTableHtml(block.html) });
-
-      const noteIndex = below ? belowIndex + 1 : belowIndex;
+      const noteIndex = caption?.index === i + 1 ? i + 2 : i + 1;
       const note = blocks[noteIndex];
-      if (note && note.tag === "p" && NOTE_PATTERN.test(normalize(blockText(note.html)))) {
+      if (!consumed.has(noteIndex) && isNote(note)) {
         out.push({ tag: "p", html: addClass(note.html, "table-note") });
         consumed.add(noteIndex);
       }
@@ -101,18 +107,95 @@ export class TableDesigner {
     return out;
   }
 
-  private captionHtml(block: HtmlBlock, numbering: PageNumbering): string {
-    const number = this.captions.length + 1;
-    const id = `${this.idPrefix}-${number}`;
+  private captionHtml(block: HtmlBlock, numbering: PageNumbering, titleRow = false): string {
     const raw = blockText(block.html);
+    const word = titleRow && normalize(raw).startsWith("quadro") ? "Quadro" : "Tabela";
+    const number = this.captions.filter((caption) => caption.text.startsWith(`${word} `)).length + 1;
+    const id = `${this.idPrefix}-${this.captions.length + 1}`;
     const rest = stripPrefix(raw, "table");
-    const label = `Tabela ${number}.`;
+    const label = `${word} ${number}.`;
     const text = rest.length > 0 ? `${label} ${rest}` : label;
     this.captions.push({ id, number, text, numbering });
     const restHtml = rest.length > 0 ? ` ${escapeHtml(rest)}` : "";
     return `<p id="${id}" class="table-caption"><span class="table-caption-label">${label}</span>${restHtml}</p>`;
   }
 }
+
+interface FoundCaption {
+  block: HtmlBlock;
+  /** The block the caption was, when it was one of its own. */
+  index?: number;
+  /** The table without the title row the caption came from. */
+  tableHtml?: string;
+  titleRow?: boolean;
+}
+
+/**
+ * Each table's caption, by the table's index. Trims the paragraph a trailing
+ * caption is cut from, in place.
+ */
+function findCaptions(blocks: HtmlBlock[]): Map<number, FoundCaption> {
+  const found = new Map<number, FoundCaption>();
+  const taken = new Set<number>();
+  const free = (index: number) => !taken.has(index) && isTableCaption(blocks[index]);
+
+  blocks.forEach((block, i) => {
+    if (block.tag !== "table") return;
+    // Next to the table: above, or below when that isn't the next table's.
+    const adjacent = free(i - 1) ? i - 1 : free(i + 1) && blocks[i + 2]?.tag !== "table" ? i + 1 : undefined;
+    const caption =
+      adjacent !== undefined
+        ? { block: blocks[adjacent], index: adjacent }
+        : (titleRowCaption(block.html) ?? distantCaption(blocks, i, free) ?? trailingCaption(blocks, i));
+    if (!caption) return;
+    found.set(i, caption);
+    if (caption.index !== undefined) taken.add(caption.index);
+  });
+  return found;
+}
+
+/** A first row that is one cell reading "Quadro 1: …" is the table's title. */
+function titleRowCaption(html: string): FoundCaption | undefined {
+  if ((html.match(/<table[\s>]/gi) ?? []).length > 1) return undefined;
+  const rows = parseRows(html);
+  if (rows.length < 2 || rows[0].cells.length !== 1) return undefined;
+  const [cell] = rows[0].cells;
+  // A cell with more than the title in it would lose that to the caption.
+  const paragraphs = cell.inner.split(/<\/p>/i).filter((part) => blockText(part).length > 0);
+  if (cell.rowspan > 1 || paragraphs.length !== 1 || !TITLE_ROW_PATTERN.test(normalize(cell.text))) return undefined;
+  const block = { tag: "p", html: `<p>${cell.inner}</p>` };
+  if (!isTableCaption(block)) return undefined;
+  return { block, titleRow: true, tableHtml: html.replace(/<tr(?:\s[^>]*)?>[\s\S]*?<\/tr>/i, "") };
+}
+
+/** A caption cut off from its table by figure captions or source notes. */
+function distantCaption(
+  blocks: HtmlBlock[],
+  table: number,
+  free: (index: number) => boolean,
+): FoundCaption | undefined {
+  for (let i = table - 1; i >= 0 && table - i <= MAX_CAPTION_GAP + 1; i -= 1) {
+    if (free(i)) return { block: blocks[i], index: i };
+    if (!isFigureLead(blocks[i]) && !isNote(blocks[i])) return undefined;
+  }
+  return undefined;
+}
+
+function trailingCaption(blocks: HtmlBlock[], table: number): FoundCaption | undefined {
+  const previous = blocks[table - 1];
+  const match = previous?.tag === "p" ? TRAILING_CAPTION_PATTERN.exec(previous.html.trim()) : null;
+  if (!match) return undefined;
+  const block = { tag: "p", html: `<p>${match[2]}</p>` };
+  if (!isTableCaption(block)) return undefined;
+  blocks[table - 1] = { tag: "p", html: `${match[1]}</p>` };
+  return { block };
+}
+
+const isFigureLead = (block: HtmlBlock) =>
+  block.tag === "p" && FIGURE_LEAD_PATTERN.test(normalize(blockText(block.html)));
+
+const isNote = (block: HtmlBlock | undefined): block is HtmlBlock =>
+  !!block && block.tag === "p" && NOTE_PATTERN.test(normalize(blockText(block.html)));
 
 const isTableCaption = (block: HtmlBlock | undefined) => isCaptionBlock(block, "table");
 
