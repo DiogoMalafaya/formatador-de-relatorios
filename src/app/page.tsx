@@ -1,6 +1,7 @@
 import DownloadPanel from "@/components/DownloadPanel";
 import HeroRenders from "@/components/HeroRenders";
 import Icon from "@/components/Icon";
+import PaymentSuccessModal from "@/components/PaymentSuccessModal";
 import SetupWizard from "@/components/SetupWizard";
 import { PRICE_EUR_CENTS } from "@/lib/payment/pricing";
 import { getCurrentSession } from "@/lib/session/cookies";
@@ -66,6 +67,7 @@ export default async function Home({ searchParams }: HomeProps) {
 
   return (
     <div className={styles.page}>
+      {pagamento === "sucesso" && <PaymentSuccessModal />}
       <div className={styles.shell}>
         <header className={styles.navbar}>
           <a href="#" className={styles.wordmark} aria-label="Lauda — início">
