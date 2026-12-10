@@ -23,8 +23,15 @@ type Category = "element" | "symbol" | "table-merge" | "image";
  * (`v:textbox`) and its image (`v:imagedata`) but reports the rest of the
  * shape's children (`o:lock`, `v:stroke`, `v:path`, `w10:wrap`, …) as
  * ignored. They describe how the shape is drawn, not what it says.
+ *
+ * mammoth only shortens namespaces it has a prefix for: VML comes out as `v:`
+ * and the Word VML namespace (`w10` in the XML) as `office-word:`, but the
+ * Office namespace has no prefix, so `o:lock` is reported with its full URI,
+ * `{urn:schemas-microsoft-com:office:office}lock`. Both spellings are matched,
+ * so a later mammoth that adds the prefix changes nothing.
  */
-const DRAWING_ONLY_ELEMENT = /^(?:o|v|w10):/;
+const DRAWING_ONLY_ELEMENT =
+  /^(?:(?:o|v|w10|office-word):|\{urn:schemas-microsoft-com:(?:vml|office:office|office:word)\})/;
 
 /** WordArt keeps its text in an attribute of `v:textpath`: skipping it loses text. */
 const TEXT_BEARING_DRAWING_ELEMENTS = new Set(["v:textpath"]);

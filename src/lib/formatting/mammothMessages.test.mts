@@ -26,6 +26,25 @@ describe("categoriseMammothWarning (DIO-97)", () => {
     }
   });
 
+  test("drops drawing attributes mammoth reports by namespace URI (o:lock has no prefix in mammoth)", () => {
+    for (const name of [
+      "{urn:schemas-microsoft-com:office:office}lock",
+      "{urn:schemas-microsoft-com:office:office}extrusion",
+      "{urn:schemas-microsoft-com:vml}stroke",
+      "{urn:schemas-microsoft-com:office:word}wrap",
+      "office-word:wrap",
+    ]) {
+      assert.equal(categoriseMammothWarning(`An unrecognised element was ignored: ${name}`), null, name);
+    }
+  });
+
+  test("a URI-form element from another namespace is still surfaced", () => {
+    assert.equal(
+      categoriseMammothWarning("An unrecognised element was ignored: {http://example.com/unknown}thing"),
+      "element",
+    );
+  });
+
   test("keeps elements that can carry content", () => {
     assert.equal(categoriseMammothWarning("An unrecognised element was ignored: v:textpath"), "element");
     assert.equal(categoriseMammothWarning("An unrecognised element was ignored: w:object"), "element");
