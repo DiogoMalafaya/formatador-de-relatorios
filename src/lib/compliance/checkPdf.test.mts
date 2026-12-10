@@ -85,6 +85,29 @@ describe("checkPdfCompliance (DIO-47)", () => {
     assert.ok(found.includes("font-size"), found.join());
   });
 
+  test("catches text between the allowed sizes (DIO-96)", async () => {
+    const document = await mfrDocument([heading(1, "Capa fictícia"), paragraph("Página de capa."), heading(1, "Formação"), ...longParagraphs(12, 120), heading(2, "Estágio fictício"), paragraph("Texto fictício.")]);
+    const found = await violations(withCss(document, "h2 { font-size: 13pt; }"));
+    assert.ok(found.includes("font-size"), found.join());
+  });
+
+  test("MFR headings at every tier measure an allowed size in the rendered PDF (DIO-96)", async () => {
+    for (const titleSizePt of [12, 14] as const) {
+      const document = withFrontMatter(
+        await applyFormatting(
+          await buildDocx([
+            heading(1, "Formação"),
+            heading(2, "Estágio fictício"),
+            heading(3, "Módulo inventado"),
+            paragraph("Texto fictício."),
+          ]),
+          { ruleSetId: "mfr", titleSizePt },
+        ),
+      );
+      assert.deepEqual(await violations(document), [], `title ${titleSizePt} pt`);
+    }
+  });
+
   test("catches text drawn into the margins", async () => {
     // Chromium clips its own layout to the content box (overflow is cut off,
     // not drawn in the margin), so this guards text drawn outside it, such
