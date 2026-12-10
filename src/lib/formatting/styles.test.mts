@@ -43,4 +43,11 @@ describe("buildRuleSetCss", () => {
     assert.match(css, /h1, h2, h3 \{[^}]*font-weight: bold;[^}]*font-size: 12pt;/);
     assert.match(css, /font-family: "Arimo", sans-serif/);
   });
+
+  test("headings are kept with the content that follows (DIO-95)", () => {
+    const ruleSet = getRuleSet("generic");
+    const css = buildRuleSetCss(ruleSet, { fontFamily: "Arial", titleSizePt: 12 });
+    assert.match(css, /h1, h2, h3, h4, h5, h6 \{[^}]*break-after: avoid;[^}]*page-break-after: avoid;/);
+    assert.match(css, /p \{ orphans: 2; widows: 2; \}/);
+  });
 });

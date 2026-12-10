@@ -77,6 +77,17 @@ h1, h2, h3 {
   font-size: ${choices.titleSizePt}pt;
 }
 
+/* A heading never ends a page: it travels with the lines that follow it, and
+   a run of headings travels together (DIO-95). */
+h1, h2, h3, h4, h5, h6 {
+  break-after: avoid;
+  page-break-after: avoid;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+p { orphans: 2; widows: 2; }
+
 h2 {
   font-size: ${Math.max(choices.titleSizePt - 1, ruleSet.font.sizePt)}pt;
 }
