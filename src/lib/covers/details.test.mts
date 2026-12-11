@@ -28,3 +28,22 @@ describe("parseCoverDetails (DIO-50)", () => {
     assert.equal(formatLocalDeFormacao({ hospital: "Hospital Imaginário", city: "Vila" }), "Hospital Imaginário, Vila");
   });
 });
+
+describe("formatLocalDeFormacao: the city is printed once (DIO-99)", () => {
+  test("an institution that already ends with the city keeps it once", () => {
+    const hospital = "Unidade Local de Saúde de Vila Inventada — USF Lagoa, Centro de Saúde da Ribeira, Vila Inventada";
+    assert.equal(formatLocalDeFormacao({ hospital, city: "Vila Inventada" }), hospital);
+    assert.equal(formatLocalDeFormacao({ hospital: "Hospital de Vila Inventada", city: "Vila Inventada" }), "Hospital de Vila Inventada");
+  });
+
+  test("ignores case, accents, spacing and trailing punctuation", () => {
+    assert.equal(formatLocalDeFormacao({ hospital: "Hospital Imaginário, ÉVORA.", city: "evora" }), "Hospital Imaginário, ÉVORA.");
+    assert.equal(formatLocalDeFormacao({ hospital: "Hospital Imaginário —  Vila  Nova", city: "Vila Nova " }), "Hospital Imaginário —  Vila  Nova");
+  });
+
+  test("matches whole words only, and only at the end", () => {
+    assert.equal(formatLocalDeFormacao({ hospital: "Hospital da Vilareal", city: "Real" }), "Hospital da Vilareal, Real");
+    assert.equal(formatLocalDeFormacao({ hospital: "Hospital de Vila, Ala Sul", city: "Vila" }), "Hospital de Vila, Ala Sul, Vila");
+    assert.equal(formatLocalDeFormacao({ hospital: "Hospital Imaginário", city: "Vila" }), "Hospital Imaginário, Vila");
+  });
+});
