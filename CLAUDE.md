@@ -468,7 +468,11 @@ production Firestore is unaffected and the `setSessionStore` test seam still wor
   items. Hyphenation is **soft hyphens from TeX's pt patterns** (`hyphen`
   package), not CSS `hyphens: auto`, because Chromium's auto-hyphenation is
   platform-dependent (Mac yes, serverless Linux no). Capitalised words, tables,
-  headings and anything with a class are never hyphenated. "Label: value" lines
+  headings and anything with a class are never hyphenated. Chromium keeps every
+  U+00AD in the PDF text layer, so right before printing `pdf/softHyphens.ts`
+  (DIO-87) removes the ones no line broke at, measured at the exact printed
+  width (fitToFrame's integer viewport is a fraction narrower and once moved a
+  break). Every print path calls it after `fitToFrame`. "Label: value" lines
   get a bold label only in runs of ≥ 2. Size and line spacing are untouched.
   **Heading sizes** (`headingSizesPt` in `styles.ts`, DIO-96): where a profile
   states typography, h1 and h2 take the chosen title size and h3 the body size,
