@@ -18,7 +18,7 @@ import { escapeHtml } from "../html.ts";
 import { blockText } from "../merge/blocks.ts";
 import type { HtmlBlock } from "../merge/blocks.ts";
 import type { PageNumbering } from "../merge/types.ts";
-import { isCaptionBlock, stripCaptionPrefix } from "./captions.ts";
+import { isCaptionBlock, splitFigureCaptionNote, stripCaptionPrefix } from "./captions.ts";
 import type { NumberedCaption } from "./captions.ts";
 
 const DEFAULT_CAPTION_ID_PREFIX = "figure-caption";
@@ -64,20 +64,30 @@ export class FigureDesigner {
       const captionIndex = below ?? above;
       if (captionIndex !== undefined) {
         consumed.add(captionIndex);
-        out.push({ tag: "p", html: this.captionHtml(blocks[captionIndex], numbering) });
+        out.push(...this.captionBlocks(blocks[captionIndex], numbering));
       }
     }
     return out;
   }
 
-  private captionHtml(block: HtmlBlock, numbering: PageNumbering): string {
+  /**
+   * The numbered caption, plus the legend/source the student wrote in the
+   * same paragraph (DIO-102) as a line of its own, so the Lista de figuras
+   * gets only the title.
+   */
+  private captionBlocks(block: HtmlBlock, numbering: PageNumbering): HtmlBlock[] {
     const number = this.captions.length + 1;
     const id = `${this.idPrefix}-${number}`;
-    const rest = stripCaptionPrefix(blockText(block.html), "figure");
+    const { title, note } = splitFigureCaptionNote(blockText(block.html));
+    const rest = stripCaptionPrefix(title, "figure");
     const label = `Figura ${number}.`;
     this.captions.push({ id, number, text: rest.length > 0 ? `${label} ${rest}` : label, numbering });
     const restHtml = rest.length > 0 ? ` ${escapeHtml(rest)}` : "";
-    return `<p id="${id}" class="figure-caption"><span class="figure-caption-label">${label}</span>${restHtml}</p>`;
+    const caption: HtmlBlock = {
+      tag: "p",
+      html: `<p id="${id}" class="figure-caption"><span class="figure-caption-label">${label}</span>${restHtml}</p>`,
+    };
+    return note ? [caption, { tag: "p", html: `<p class="figure-note">${escapeHtml(note)}</p>` }] : [caption];
   }
 }
 
@@ -101,4 +111,11 @@ export const FIGURE_CAPTION_CSS = `
   page-break-before: avoid;
 }
 .figure-caption-label { font-weight: bold; }
+.figure-note {
+  text-align: center;
+  margin: -0.6em 0 1em;
+  line-height: 1.15;
+  break-before: avoid;
+  page-break-before: avoid;
+}
 `;

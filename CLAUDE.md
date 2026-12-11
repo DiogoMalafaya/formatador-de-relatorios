@@ -454,6 +454,17 @@ production Firestore is unaffected and the `setSessionStore` test seam still wor
   placeholder only in the preview, via `prepareDocument(…, { imagePlaceholders })`).
   Kept images under 150 dpi at their placed size warn with file + page.
   "Figura N" captions feed a generated **Lista de figuras**, like tables.
+- **Word charts** (DIO-102, `src/lib/formatting/charts/`): mammoth skips
+  DrawingML charts, so before it runs each chart is drawn from its cached data
+  (`c:numCache`, never the linked workbook) as an SVG picture: bar (incl. 3-D,
+  drawn flat), pie and doughnut. Labels are Arimo outlines (fontkit), since an
+  SVG `<img>` can't use the page's fonts and serverless Chromium has none. A
+  grouped pair of charts is one figure. Other chart types warn
+  (`unsupportedStructures`). From then on a chart is an ordinary image (image
+  policy, MFR omission, Lista de figuras). Floating charts and floating
+  pictures (`wp:anchor`) are lifted out of the paragraph they're anchored to
+  and paired with the "Figura N" captions after it (`placeCharts.ts`); a
+  caption's inline "Legenda:/Fonte:" becomes a `figure-note` line.
 - **Front matter** (DIO-50): the wizard's Capa step also collects the local de
   formação (hospital + city, required) and optional signatories/name override
   (`session.coverDetails`, `src/lib/covers/details.ts`). An institution that

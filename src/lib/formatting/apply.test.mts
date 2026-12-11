@@ -10,6 +10,7 @@ import {
   paragraph,
   simpleTable,
 } from "./testFixtures.ts";
+import { barChartXml, withCharts } from "./charts/testFixtures.ts";
 
 describe("applyFormatting", () => {
   test("a clean document produces no warnings", async () => {
@@ -87,5 +88,31 @@ describe("applyFormatting", () => {
     assert.match(result.css, /margin: 2\.5cm 3cm 2\.5cm 3cm/);
     assert.match(result.css, /font-family: "DejaVu LGC Sans", sans-serif/);
     assert.match(result.css, /font-size: 10pt/);
+  });
+
+  describe("Word charts (DIO-102)", () => {
+    const buildDocxSource = () => buildDocx([paragraph("[[CHART:a]]Antes."), paragraph("Figura 3: Consultas"), paragraph("Depois.")]);
+    const chartDocx = async () =>
+      withCharts(await buildDocxSource(), {
+        a: { kind: "anchor", chartXml: barChartXml({ categories: ["Jan", "Fev"], series: [{ name: "Total", values: [3, 4] }] }) },
+      });
+
+    test("a chart is kept as a numbered figure where images are allowed", async () => {
+      const result = await applyFormatting(await chartDocx(), { ruleSetId: HOUSE_RULE_SET_ID });
+      assert.match(result.html, /<p class="figure"><img alt="Gráfico" src="data:image\/svg\+xml;base64,[^"]+" id="doc-img-0"/);
+      assert.match(result.html, /<p id="figure-caption-1" class="figure-caption"><span class="figure-caption-label">Figura 1\.<\/span> Consultas<\/p>/);
+      assert.ok(!result.warnings.some((w) => w.code === "image-low-resolution"), "a drawn chart is never low resolution");
+    });
+
+    test("a chart is omitted and warned about like an image where the norms forbid images (MFR)", async () => {
+      const result = await applyFormatting(await chartDocx(), { ruleSetId: "mfr" });
+      assert.doesNotMatch(result.html, /<img/);
+      assert.deepEqual(
+        result.warnings.filter((w) => w.code === "image-omitted").map((w) => w.messagePt.slice(0, 22)),
+        ["Removemos a 1.ª imagem"],
+      );
+      const preview = await applyFormatting(await chartDocx(), { ruleSetId: "mfr", imagePlaceholders: true });
+      assert.match(preview.html, /<span class="omitted-image"[^>]*>Imagem removida/);
+    });
   });
 });

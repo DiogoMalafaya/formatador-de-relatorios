@@ -59,9 +59,32 @@ export function normalizeCaptionText(text: string): string {
     .trim();
 }
 
+/**
+ * A figure caption written with its legend and source in the same paragraph
+ * ("Figura 6: … Legenda: … Fonte: …", common in Word text boxes, DIO-102)
+ * splits into the caption proper and that note. Only a caption with an
+ * explicit "Figura N" label is split; anything else comes back whole.
+ */
+export function splitFigureCaptionNote(text: string): { title: string; note?: string } {
+  const original = text.replace(/\s+/g, " ").trim();
+  const marker = /\s(?=(?:fontes?|legendas?|notas?)\s*:)/i.exec(original);
+  if (!marker) return { title: original };
+  const title = original.slice(0, marker.index).trim();
+  if (!CAPTION_PATTERNS.figure.test(normalizeCaptionText(title))) return { title: original };
+  return { title, note: original.slice(marker.index).trim() };
+}
+
+/** An empty paragraph, or a source/legend line that sits between a figure and its caption. */
+export function isCaptionNoteBlock(block: HtmlBlock | undefined): boolean {
+  if (!block || block.tag !== "p" || /<img\b/i.test(block.html)) return false;
+  const text = blockText(block.html);
+  return text.length === 0 || SOURCE_LINE_PATTERN.test(normalizeCaptionText(text));
+}
+
 export function isCaptionBlock(block: HtmlBlock | undefined, kind: CaptionKind): boolean {
   if (!block || block.tag !== "p") return false;
-  const text = blockText(block.html);
+  const whole = blockText(block.html);
+  const text = kind === "figure" ? splitFigureCaptionNote(whole).title : whole;
   if (text.length === 0 || text.length > MAX_CAPTION_LENGTH) return false;
   const normalized = normalizeCaptionText(text);
   if (CAPTION_PATTERNS[kind].test(normalized)) return true;
