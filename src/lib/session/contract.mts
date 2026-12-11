@@ -127,6 +127,41 @@ export function defineSessionStoreContract(
         assert.equal((await store.get(record.id))?.setupStep, 3);
       });
 
+      test("concurrent updates to different fields both survive (DIO-100)", async () => {
+        const record = makeRecord({ coverId: "classica", setupStep: 3 });
+        await store.create(record);
+
+        // Picking a cover and clicking Continuar fire two requests at once:
+        // the cover save and the wizard step save. A read-then-overwrite
+        // update let the step save write back the old cover.
+        await Promise.all([
+          store.update(record.id, { coverId: "moderna" }),
+          store.update(record.id, { setupStep: 4 }),
+        ]);
+
+        const stored = await store.get(record.id);
+        assert.equal(stored?.coverId, "moderna");
+        assert.equal(stored?.setupStep, 4);
+      });
+
+      test("many concurrent updates all land", async () => {
+        const record = makeRecord();
+        await store.create(record);
+
+        await Promise.all([
+          store.update(record.id, { coverId: "moderna" }),
+          store.update(record.id, { themeId: "sobria" }),
+          store.update(record.id, { specialtyId: "mfr" }),
+          store.update(record.id, { setupStep: 4 }),
+        ]);
+
+        const stored = await store.get(record.id);
+        assert.equal(stored?.coverId, "moderna");
+        assert.equal(stored?.themeId, "sobria");
+        assert.equal(stored?.specialtyId, "mfr");
+        assert.equal(stored?.setupStep, 4);
+      });
+
       test("cannot extend expiry", async () => {
         const record = makeRecord();
         await store.create(record);

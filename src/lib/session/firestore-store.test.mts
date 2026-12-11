@@ -33,7 +33,7 @@ function cloneDoc<T>(value: T): T {
 }
 
 class FakeDocRef {
-  private readonly collection: FakeCollection;
+  readonly collection: FakeCollection;
   readonly id: string;
 
   constructor(collection: FakeCollection, id: string) {
@@ -50,16 +50,24 @@ class FakeDocRef {
   }
 
   async set(data: DocumentData): Promise<void> {
-    this.collection.docs.set(this.id, data);
+    this.collection.write(this.id, data);
   }
 
   async delete(): Promise<void> {
-    this.collection.docs.delete(this.id);
+    this.collection.write(this.id, undefined);
   }
 }
 
 class FakeCollection {
   readonly docs = new Map<string, DocumentData>();
+  /** Bumped on every write, so a transaction can tell its read went stale. */
+  readonly versions = new Map<string, number>();
+
+  write(id: string, data: DocumentData | undefined): void {
+    if (data === undefined) this.docs.delete(id);
+    else this.docs.set(id, data);
+    this.versions.set(id, (this.versions.get(id) ?? 0) + 1);
+  }
 
   doc(id: string): FakeDocRef {
     return new FakeDocRef(this, id);
@@ -81,8 +89,50 @@ class FakeCollection {
   }
 }
 
+/**
+ * Firestore transactions as the client sees them: reads are recorded, writes
+ * are buffered, and a commit whose reads changed underneath it is retried
+ * from the top. That is what makes a read-modify-write safe against a
+ * concurrent one (DIO-100), and what a plain get-then-set lacks.
+ */
+class FakeTransaction {
+  readonly reads = new Map<FakeDocRef, number>();
+  readonly writes: Array<() => void> = [];
+
+  async get(ref: FakeDocRef) {
+    this.reads.set(ref, ref.collection.versions.get(ref.id) ?? 0);
+    return ref.get();
+  }
+
+  set(ref: FakeDocRef, data: DocumentData): this {
+    this.writes.push(() => ref.collection.write(ref.id, data));
+    return this;
+  }
+
+  delete(ref: FakeDocRef): this {
+    this.writes.push(() => ref.collection.write(ref.id, undefined));
+    return this;
+  }
+}
+
+const MAX_TRANSACTION_ATTEMPTS = 5;
+
 class FakeFirestore {
   private readonly collections = new Map<string, FakeCollection>();
+
+  async runTransaction<T>(fn: (transaction: FakeTransaction) => Promise<T>): Promise<T> {
+    for (let attempt = 0; attempt < MAX_TRANSACTION_ATTEMPTS; attempt += 1) {
+      const transaction = new FakeTransaction();
+      const result = await fn(transaction);
+      const stale = [...transaction.reads].some(
+        ([ref, version]) => (ref.collection.versions.get(ref.id) ?? 0) !== version,
+      );
+      if (stale) continue;
+      for (const write of transaction.writes) write();
+      return result;
+    }
+    throw new Error("FakeFirestore: transaction contention, too many attempts");
+  }
 
   collection(name: string): FakeCollection {
     let collection = this.collections.get(name);

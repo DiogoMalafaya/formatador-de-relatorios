@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { getCovers } from "@/lib/covers";
 import styles from "./CoverSelect.module.css";
 
@@ -21,16 +21,35 @@ interface CoverSelectProps {
   initialCoverId?: string;
   /** Notifies the setup wizard (DIO-37) that this step is now satisfied. */
   onSaved?: (coverId: string) => void;
+  /**
+   * True while a choice is being saved. The wizard holds Continuar until it
+   * settles, so it never moves on with the previous cover (DIO-100).
+   */
+  onSavingChange?: (saving: boolean) => void;
 }
 
-export default function CoverSelect({ initialCoverId, onSaved }: CoverSelectProps) {
+export default function CoverSelect({ initialCoverId, onSaved, onSavingChange }: CoverSelectProps) {
   const covers = getCovers();
   const [selectedId, setSelectedId] = useState(initialCoverId ?? "");
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  // The last choice the server confirmed, restored if a save fails, and a
+  // counter so a slow earlier response can't overwrite a later click.
+  const savedIdRef = useRef(initialCoverId ?? "");
+  const requestRef = useRef(0);
 
   async function handleSelect(coverId: string) {
+    const request = ++requestRef.current;
+    const isLatest = () => request === requestRef.current;
     setSelectedId(coverId);
     setStatus({ kind: "saving" });
+    onSavingChange?.(true);
+
+    function fail(message: string) {
+      if (!isLatest()) return;
+      setSelectedId(savedIdRef.current);
+      setStatus({ kind: "error", message });
+      onSavingChange?.(false);
+    }
 
     try {
       const response = await fetch("/api/session/cover", {
@@ -43,16 +62,16 @@ export default function CoverSelect({ initialCoverId, onSaved }: CoverSelectProp
         | { ok: false; errorMessagePt: string };
 
       if (!body.ok) {
-        setStatus({ kind: "error", message: body.errorMessagePt });
+        fail(body.errorMessagePt);
         return;
       }
+      savedIdRef.current = coverId;
+      if (!isLatest()) return;
       setStatus({ kind: "saved" });
       onSaved?.(coverId);
+      onSavingChange?.(false);
     } catch {
-      setStatus({
-        kind: "error",
-        message: "Não foi possível guardar a capa. Tenta novamente.",
-      });
+      fail("Não foi possível guardar a capa. Tenta novamente.");
     }
   }
 

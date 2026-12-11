@@ -420,6 +420,12 @@ a Firestore `Timestamp` and collected by a native TTL policy (configured in the
 GCP console, not the SDK) instead of a cron-driven purge — see DIO-16 for why the
 *file* purge job is still needed regardless.
 
+`update` is an atomic read-modify-write in both stores (a Firestore transaction;
+no `await` between read and write in memory). The browser fires concurrent
+saves (a cover click and Continuar's step save), and a plain read-then-`set`
+let one put back the other's stale fields — DIO-100 lost the chosen cover that
+way. The wizard also holds Continuar while a cover save is in flight.
+
 In `next dev`, RSC pages and route handlers get separate module graphs, so the
 in-memory store singleton would be duplicated and refresh-restore silently fail.
 `src/lib/session/index.ts` anchors the dev store on `globalThis` to prevent that;
