@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { takePendingFile } from "@/lib/upload/pendingFile";
 import Icon from "./Icon";
 import styles from "./UploadZone.module.css";
 
@@ -13,6 +14,11 @@ import styles from "./UploadZone.module.css";
  * (`/api/upload`) make the real call; a client-only check is a UX affordance,
  * not a security control, so every message shown here can also come back
  * from the server for a request that skipped the browser entirely.
+ *
+ * Works before hydration too (DIO-98): the zone is a native `<label>` for the
+ * input, so a click opens the picker without any JavaScript, and a file
+ * chosen before React attached `onChange` is picked up on mount instead of
+ * being silently dropped.
  */
 
 const MAX_UPLOAD_MB = 20;
@@ -80,7 +86,19 @@ export default function UploadZone({ initialFilename, onUploaded }: UploadZonePr
     }
   }
 
-  function onDrop(event: React.DragEvent<HTMLDivElement>) {
+  // A file chosen between the server render and hydration fired its `change`
+  // event before React listened for it (DIO-98). Upload it now.
+  useEffect(() => {
+    const input = inputRef.current;
+    const pending = takePendingFile(input);
+    if (!input || !pending) return;
+    input.value = "";
+    void handleFile(pending);
+    // Mount only: this is a one-off catch-up for the pre-hydration window.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function onDrop(event: React.DragEvent<HTMLLabelElement>) {
     event.preventDefault();
     setIsDragOver(false);
     const file = event.dataTransfer.files[0];
@@ -98,7 +116,7 @@ export default function UploadZone({ initialFilename, onUploaded }: UploadZonePr
 
   return (
     <div className={styles.wrapper}>
-      <div
+      <label
         className={`${styles.zone} ${isDragOver ? styles.zoneDragOver : ""}`}
         onDragOver={(event) => {
           event.preventDefault();
@@ -106,7 +124,6 @@ export default function UploadZone({ initialFilename, onUploaded }: UploadZonePr
         }}
         onDragLeave={() => setIsDragOver(false)}
         onDrop={onDrop}
-        onClick={() => inputRef.current?.click()}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
@@ -130,11 +147,11 @@ export default function UploadZone({ initialFilename, onUploaded }: UploadZonePr
         <span className={styles.zoneIcon}>
           <Icon name="upload" size={20} />
         </span>
-        <p className={styles.zoneTitle}>
+        <span className={styles.zoneTitle}>
           Arrasta o teu currículo .docx para aqui, ou clica para escolher um ficheiro
-        </p>
-        <p className={styles.zoneHint}>Apenas .docx · até {MAX_UPLOAD_MB} MB</p>
-      </div>
+        </span>
+        <span className={styles.zoneHint}>Apenas .docx · até {MAX_UPLOAD_MB} MB</span>
+      </label>
 
       {status.kind === "uploading" && <p className={styles.statusInfo}>A enviar…</p>}
       {status.kind === "error" && (
