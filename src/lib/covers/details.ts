@@ -80,7 +80,35 @@ export function isCoverDetailsComplete(details: CoverDetails | undefined): detai
   return !!details && clean(details.hospital) !== undefined && clean(details.city) !== undefined;
 }
 
-/** "Hospital de Santa Maria, Lisboa" — the local de formação as one line. */
+/** Lower case, no diacritics, single spaces: "Matosinhos" ≡ "matosinhos", "Évora" ≡ "evora". */
+function comparable(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLocaleLowerCase("pt-PT")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * The institution already names the city as its last word(s) — "…, Matosinhos",
+ * "Hospital de Braga", "… — Lisboa." — so appending the city would repeat it
+ * (DIO-99). Matches whole words only: "Hospital de Vila Real" ends with "Real",
+ * but city "Vila" is not a match.
+ */
+export function hospitalEndsWithCity(details: Pick<CoverDetails, "hospital" | "city">): boolean {
+  const hospital = comparable(details.hospital).replace(/[\s.,;:–—-]+$/u, "");
+  const city = comparable(details.city).replace(/[\s.,;:–—-]+$/u, "");
+  if (!city || !hospital.endsWith(city)) return false;
+  if (hospital.length === city.length) return true;
+  return !/[\p{L}\p{N}]/u.test(hospital.charAt(hospital.length - city.length - 1));
+}
+
+/**
+ * "Hospital de Santa Maria, Lisboa" — the local de formação as one line. When
+ * the institution already ends with the city, it's printed once (DIO-99).
+ */
 export function formatLocalDeFormacao(details: Pick<CoverDetails, "hospital" | "city">): string {
+  if (hospitalEndsWithCity(details)) return details.hospital.trim();
   return `${details.hospital}, ${details.city}`;
 }

@@ -92,6 +92,19 @@ describe("mergeCoverWithDocument", () => {
       assert.match(merged.html, /<div id="dio50-rosto-start" class="page-map-marker"/);
     });
 
+    test("a city already in the institution is printed once on the cover and the rosto (DIO-99)", async () => {
+      const merged = mergeCoverWithDocument(await formatted("mfr"), {
+        candidateName: "Nome Teste",
+        details: { hospital: "Unidade Local de Saúde Imaginária, Centro de Saúde da Ribeira, Vila Inventada", city: "Vila Inventada" },
+      });
+      const [cover, rest] = merged.html.split('<section class="rosto-page">');
+      const rosto = rest.split("</section>")[0];
+      for (const [name, html] of [["cover", cover], ["rosto", rosto]]) {
+        assert.equal(html.match(/Vila Inventada/g)?.length, 1, name);
+      }
+      assert.match(cover, /Centro de Saúde da Ribeira, Vila Inventada/);
+    });
+
     test("MFR always gets both rosto signature blocks and the candidate's on the last page", async () => {
       const merged = mergeCoverWithDocument(await formatted("mfr"), { candidateName: "Nome Teste", details });
       assert.match(merged.html, /Orientador\(a\) de Formação<\/p><p>Dra\. Orientadora Fictícia<\/p>/);
