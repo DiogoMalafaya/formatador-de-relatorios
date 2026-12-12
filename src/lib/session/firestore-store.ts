@@ -47,26 +47,45 @@ export class FirestoreSessionStore implements SessionStore {
     return record;
   }
 
+  /**
+   * Read-modify-write inside a transaction (DIO-100). A plain read followed by
+   * a whole-document `set` let two concurrent updates (the cover save and the
+   * wizard step save fired by Continuar) both start from the same record, so
+   * the later write put back the old cover. The transaction makes Firestore
+   * retry the loser against the winner's write, so every patch lands.
+   */
   async update(
     id: string,
     patch: Partial<Omit<SessionRecord, "id" | "createdAt" | "expiresAt">>,
   ): Promise<SessionRecord | null> {
-    const existing = await this.get(id);
-    if (!existing) return null;
+    const ref = this.db.collection(COLLECTION).doc(id);
 
-    const updated: SessionRecord = {
-      ...existing,
-      ...patch,
-      // Restated rather than trusted from the patch, same guarantee as the
-      // in-memory store: widening expiresAt would silently defeat the
-      // retention guarantee PRD §9 lists as never-cut.
-      id: existing.id,
-      createdAt: existing.createdAt,
-      expiresAt: existing.expiresAt,
-    };
+    return this.db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(ref);
+      if (!snapshot.exists) return null;
 
-    await this.db.collection(COLLECTION).doc(id).set(toDoc(updated));
-    return updated;
+      const existing = fromDoc(snapshot.data()!);
+
+      // Same expiry-on-read rule as `get`.
+      if (existing.expiresAt <= Date.now()) {
+        transaction.delete(ref);
+        return null;
+      }
+
+      const updated: SessionRecord = {
+        ...existing,
+        ...patch,
+        // Restated rather than trusted from the patch, same guarantee as the
+        // in-memory store: widening expiresAt would silently defeat the
+        // retention guarantee PRD §9 lists as never-cut.
+        id: existing.id,
+        createdAt: existing.createdAt,
+        expiresAt: existing.expiresAt,
+      };
+
+      transaction.set(ref, toDoc(updated));
+      return updated;
+    });
   }
 
   async delete(id: string): Promise<void> {

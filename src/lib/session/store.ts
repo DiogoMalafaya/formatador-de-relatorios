@@ -26,6 +26,15 @@ export class InMemorySessionStore implements SessionStore {
   }
 
   async get(id: string): Promise<SessionRecord | null> {
+    return this.readLive(id);
+  }
+
+  /**
+   * Synchronous read with the expiry check. `update` reads and writes with no
+   * `await` in between, so two concurrent updates can't both start from the
+   * same stale record and drop each other's fields (DIO-100).
+   */
+  private readLive(id: string): SessionRecord | null {
     const record = this.records.get(id);
     if (!record) return null;
 
@@ -43,7 +52,7 @@ export class InMemorySessionStore implements SessionStore {
     id: string,
     patch: Partial<Omit<SessionRecord, "id" | "createdAt" | "expiresAt">>,
   ): Promise<SessionRecord | null> {
-    const existing = await this.get(id);
+    const existing = this.readLive(id);
     if (!existing) return null;
 
     const updated: SessionRecord = {

@@ -92,8 +92,12 @@ export default function SetupWizard({
   const [coverId, setCoverId] = useState(initialCoverId ?? "");
   const [themeId, setThemeId] = useState(initialThemeId ?? "");
   const [coverDetails, setCoverDetails] = useState<CoverDetails | undefined>(initialCoverDetails);
+  // True while a cover click is still being saved: moving on then would carry
+  // the previous cover into the workspace (DIO-100).
+  const [coverSaving, setCoverSaving] = useState(false);
   // Mirrors `maxReachableStep`: a paid session never gets sent back for these.
-  const coverComplete = coverId !== "" && (paid || isCoverDetailsComplete(coverDetails));
+  const coverComplete =
+    coverId !== "" && !coverSaving && (paid || isCoverDetailsComplete(coverDetails));
 
   // Furthest step the student may jump to: every earlier decision must exist.
   const maxReachable: WizardStep = !uploaded ? 1 : !specialtyId ? 2 : !coverComplete ? 3 : 4;
@@ -114,9 +118,11 @@ export default function SetupWizard({
   const validationHintPt: Record<WizardStep, string> = {
     1: "Carrega o teu currículo para continuar.",
     2: "Escolhe a tua especialidade para continuar.",
-    3: coverId === ""
-      ? "Escolhe uma capa para veres a pré-visualização."
-      : "Indica e guarda o hospital e a cidade do teu internato.",
+    3: coverSaving
+      ? "A guardar a capa…"
+      : coverId === ""
+        ? "Escolhe uma capa para veres a pré-visualização."
+        : "Indica e guarda o hospital e a cidade do teu internato.",
     4: "",
   };
 
@@ -197,7 +203,11 @@ export default function SetupWizard({
           {step === 3 && (
             <div className={styles.stepBody}>
               <h2 className={styles.stepTitle}>Escolhe a capa</h2>
-              <CoverSelect initialCoverId={coverId || undefined} onSaved={setCoverId} />
+              <CoverSelect
+                initialCoverId={coverId || undefined}
+                onSaved={setCoverId}
+                onSavingChange={setCoverSaving}
+              />
               <CoverDetailsForm initialDetails={coverDetails} onSaved={setCoverDetails} />
             </div>
           )}
