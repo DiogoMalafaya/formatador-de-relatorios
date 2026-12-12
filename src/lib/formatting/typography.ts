@@ -18,6 +18,12 @@
  * lines would move between machines. Soft hyphens break the same way
  * everywhere.
  *
+ * CVs quote English too: article titles in the references, congress
+ * names, abstracts. Portuguese patterns break English words in places no
+ * English reader expects ("pa-ti-ents"), so each sentence is checked for
+ * its language first (DIO-101) and English sentences get TeX's English
+ * (US) patterns. See `languageOf`.
+ *
  * Only the student's own prose is touched: classless `<p>` and `<li>`,
  * outside tables and headings. Everything the pipeline generates (cover,
  * rosto, Índice, captions, glossary) carries a class, or is added after
@@ -26,6 +32,7 @@
 
 import createHyphenator from "hyphen";
 import ptPatterns from "hyphen/patterns/pt.js";
+import enPatterns from "hyphen/patterns/en-us.js";
 
 const SOFT_HYPHEN = "­";
 
@@ -37,11 +44,71 @@ const MIN_WORD_LENGTH = 6;
 const MIN_PREFIX = 2;
 const MIN_SUFFIX = 3;
 
-let hyphenator: ((text: string) => string) | undefined;
+export type ProseLanguage = "pt" | "en";
 
-function hyphenateWord(word: string): string {
-  hyphenator ??= createHyphenator(ptPatterns, { hyphenChar: SOFT_HYPHEN, minWordLength: MIN_WORD_LENGTH });
-  const parts = hyphenator(word).split(SOFT_HYPHEN);
+/*
+ * Language detection (DIO-101). Function words decide, not a dictionary:
+ * they are short, frequent, and almost never shared between the two
+ * languages. Words both languages use ("a", "as", "se" vs "is") are left
+ * out. A word with a Portuguese-only letter (ã, ç, é, …) counts as a
+ * Portuguese cue too, which catches titles with no function words at all.
+ */
+const ENGLISH_WORDS = new Set([
+  "the", "of", "and", "with", "for", "from", "in", "on", "is", "are", "was", "were",
+  "be", "been", "by", "an", "at", "or", "that", "this", "these", "those", "which",
+  "their", "its", "into", "than", "after", "before", "between", "during", "versus",
+  "vs", "not", "but", "what", "how", "when", "who", "our", "we", "it", "has", "have",
+  "can", "should", "does", "do", "among", "about", "through", "without", "under",
+]);
+const PORTUGUESE_WORDS = new Set([
+  "de", "da", "do", "das", "dos", "e", "em", "no", "na", "nos", "nas", "num", "numa",
+  "com", "para", "por", "pelo", "pela", "pelos", "pelas", "um", "uma", "uns", "umas",
+  "o", "os", "ao", "aos", "à", "às", "que", "não", "ou", "mas", "entre", "sobre",
+  "após", "durante", "sem", "seu", "sua", "seus", "suas", "foi", "são", "é", "como",
+  "também", "doentes", "doente",
+]);
+const PORTUGUESE_LETTERS = /[ãõçáéíóúâêôàü]/i;
+
+interface LanguageCues {
+  en: number;
+  pt: number;
+}
+
+function languageCues(text: string): LanguageCues {
+  const cues = { en: 0, pt: 0 };
+  for (const [word] of text.matchAll(/\p{L}+/gu)) {
+    const lower = word.toLowerCase();
+    if (ENGLISH_WORDS.has(lower)) cues.en += 1;
+    else if (PORTUGUESE_WORDS.has(lower) || PORTUGUESE_LETTERS.test(lower)) cues.pt += 1;
+  }
+  return cues;
+}
+
+/**
+ * The language a stretch of text is written in, or `undefined` when it
+ * carries fewer than `minCues` cues or the cues tie. English needs a strict
+ * majority: Portuguese is the product's language, so a doubtful stretch
+ * stays Portuguese.
+ */
+export function languageOf(text: string, minCues = 2): ProseLanguage | undefined {
+  const { en, pt } = languageCues(text);
+  if (en + pt < minCues) return undefined;
+  if (en > pt) return "en";
+  if (pt > en) return "pt";
+  return undefined;
+}
+
+const hyphenators: Partial<Record<ProseLanguage, (text: string) => string>> = {};
+
+function hyphenatorFor(language: ProseLanguage): (text: string) => string {
+  return (hyphenators[language] ??= createHyphenator(language === "en" ? enPatterns : ptPatterns, {
+    hyphenChar: SOFT_HYPHEN,
+    minWordLength: MIN_WORD_LENGTH,
+  }));
+}
+
+function hyphenateWord(word: string, language: ProseLanguage): string {
+  const parts = hyphenatorFor(language)(word).split(SOFT_HYPHEN);
   if (parts.length < 2) return word;
 
   // TeX's patterns allow a 1-letter fragment ("a-bri-go"); typesetting
@@ -60,20 +127,57 @@ function hyphenateWord(word: string): string {
   return out;
 }
 
-/**
- * Soft hyphens into one run of text (no tags). Capitalised words are left
- * alone, which spares names, acronyms and institutions; so are tokens that
- * look like an address, an e-mail or carry digits.
- */
-export function hyphenateText(text: string): string {
+function hyphenateWords(text: string, language: ProseLanguage): string {
   return text.replace(/\S+/g, (token) => {
     if (/[@/\\\d_]|www\.|&#?\w+;/.test(token)) return token;
     return token.replace(/\p{L}+/gu, (word) => {
       if (word.length < MIN_WORD_LENGTH) return word;
       if (word[0] !== word[0].toLowerCase()) return word;
-      return hyphenateWord(word);
+      return hyphenateWord(word, language);
     });
   });
+}
+
+/**
+ * Sentence boundaries: after closing punctuation followed by a space ("3.5"
+ * stays whole), and around a quotation, so an English title quoted in a
+ * Portuguese sentence is judged on its own.
+ */
+const SENTENCE_BREAK = /(?<=[.;:!?])(?=\s)|(?=[«“])|(?<=[»”])/;
+
+/**
+ * Soft hyphens into one run of text (no tags). Capitalised words are left
+ * alone, which spares names, acronyms and institutions; so are tokens that
+ * look like an address, an e-mail or carry digits.
+ *
+ * Each sentence is hyphenated in its own language when it carries enough
+ * cues to tell (an English article title inside a Portuguese reference),
+ * and in `fallback` otherwise: the language of the surrounding paragraph.
+ */
+export function hyphenateText(text: string, fallback: ProseLanguage = "pt"): string {
+  return text
+    .split(SENTENCE_BREAK)
+    .map((segment) => hyphenateWords(segment, languageOf(segment) ?? fallback))
+    .join("");
+}
+
+/** The text content of the element whose opening tag ends at `from`. */
+function elementText(html: string, from: number, name: string): string {
+  const pattern = new RegExp(TAG_PATTERN.source, "g");
+  pattern.lastIndex = from;
+  let depth = 1;
+  let text = "";
+  let cursor = from;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(html)) !== null) {
+    text += html.slice(cursor, match.index) + " ";
+    cursor = pattern.lastIndex;
+    const [, slash, rawName, attrs] = match;
+    if (rawName.toLowerCase() !== name || /\/\s*$/.test(attrs)) continue;
+    depth += slash ? -1 : 1;
+    if (depth === 0) return text;
+  }
+  return text + html.slice(cursor);
 }
 
 const TAG_PATTERN = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:"[^"]*"|'[^']*'|[^"'>])*)>/g;
@@ -89,7 +193,7 @@ const NO_HYPHENATION = new Set(["table", "h1", "h2", "h3", "h4", "h5", "h6", "pr
  * rest of the pipeline: mammoth's HTML is well-formed.
  */
 export function hyphenateProse(html: string): string {
-  const stack: { name: string; prose: boolean; blocked: boolean }[] = [];
+  const stack: { name: string; prose: boolean; blocked: boolean; language: ProseLanguage }[] = [];
   const pattern = new RegExp(TAG_PATTERN.source, "g");
   let out = "";
   let cursor = 0;
@@ -98,7 +202,7 @@ export function hyphenateProse(html: string): string {
   const flushText = (end: number) => {
     const text = html.slice(cursor, end);
     const top = stack[stack.length - 1];
-    out += top && top.prose && !top.blocked ? hyphenateText(text) : text;
+    out += top && top.prose && !top.blocked ? hyphenateText(text, top.language) : text;
   };
 
   while ((match = pattern.exec(html)) !== null) {
@@ -124,7 +228,14 @@ export function hyphenateProse(html: string): string {
     const parent = stack[stack.length - 1];
     const classless = !/\sclass\s*=/.test(attrs);
     const opensProse = (name === "p" || name === "li") && classless;
+    // A paragraph or list item takes the language most of its text is in;
+    // inline elements (and a doubtful paragraph) inherit it.
+    const inherited = parent?.language ?? "pt";
+    const language = opensProse
+      ? (languageOf(elementText(html, cursor, name), 1) ?? inherited)
+      : inherited;
     stack.push({
+      language,
       name,
       // A classed <p> (caption, figure) inside a list item stops being prose.
       prose: opensProse || (parent?.prose === true && name !== "p" && name !== "li"),

@@ -6,6 +6,7 @@ import {
   boldFieldLabels,
   hyphenateProse,
   hyphenateText,
+  languageOf,
 } from "./typography.ts";
 import { getRuleSet } from "./ruleSet.ts";
 import { buildRuleSetCss } from "./styles.ts";
@@ -39,6 +40,63 @@ describe("hyphenateText", () => {
   test("keeps whitespace and punctuation exactly", () => {
     const text = "  consulta externa,\tenfermaria e urgência.  ";
     assert.equal(hyphenateText(text).replaceAll(SHY, ""), text);
+  });
+});
+
+describe("English text (DIO-101)", () => {
+  test("languageOf tells English from Portuguese by function words and accents", () => {
+    assert.equal(languageOf("Outcomes of surgery in elderly patients"), "en");
+    assert.equal(languageOf("Resultados da cirurgia em doentes idosos"), "pt");
+    assert.equal(languageOf("Reabilitação cardíaca"), "pt");
+    // Too few cues, or a tie: no verdict, the caller's fallback applies.
+    assert.equal(languageOf("Laparoscopic cholecystectomy"), undefined);
+    assert.equal(languageOf("cirurgia of"), undefined);
+  });
+
+  test("English sentences get English break points, not Portuguese ones", () => {
+    const out = visible(hyphenateText("Outcomes of laparoscopic cholecystectomy in elderly patients."));
+    assert.match(out, /pa-tients/);
+    assert.doesNotMatch(out, /pa-ti-ents/);
+    assert.match(out, /la-paro-scopic/);
+    assert.doesNotMatch(out, /la-pa-ros-co-pic/);
+  });
+
+  test("Portuguese text keeps Portuguese patterns", () => {
+    assert.equal(visible(hyphenateText("reabilitação e desenvolvimento")), "re-a-bi-li-ta-ção e de-sen-vol-vi-mento");
+  });
+
+  test("a reference with an English title is hyphenated in English throughout", () => {
+    const out = visible(
+      hyphenateProse(
+        "<li>Silva A, Costa B. Laparoscopic cholecystectomy outcomes in elderly patients: a retrospective cohort. Rev Port Cir. 2020;43(2):1-5.</li>",
+      ),
+    );
+    // "Laparoscopic cholecystectomy outcomes" alone has no cues; the list item's language decides.
+    assert.match(out, /chole-cys-tec-tomy/);
+    assert.match(out, /ret-ro-spec-tive/);
+    assert.doesNotMatch(out, /pa-ti-ents/);
+  });
+
+  test("an English title quoted in a Portuguese sentence is judged on its own", () => {
+    const out = visible(
+      hyphenateProse("<p>Apresentei o trabalho «Outcomes of laparoscopic cholecystectomy in elderly patients» no congresso, com reabilitação.</p>"),
+    );
+    assert.match(out, /el-derly pa-tients/);
+    assert.match(out, /re-a-bi-li-ta-ção/);
+    assert.match(out, /tra-ba-lho/);
+  });
+
+  test("an inline run with no cues of its own takes its paragraph's language", () => {
+    const out = visible(hyphenateProse("<p>Participated in the <em>international meeting</em> of surgeons</p>"));
+    assert.match(out, /meet-ing/);
+    assert.match(out, /in-ter-na-tional/);
+    const pt = visible(hyphenateProse("<p>Participei na <em>reunião internacional</em> de cirurgia</p>"));
+    assert.match(pt, /in-ter-na-ci-o-nal|in-ter-na-cio-nal/);
+  });
+
+  test("only soft hyphens are added, whatever the language", () => {
+    const html = "<p>Outcomes of surgery in elderly patients. Resultados em doentes idosos; 3.5 mg/kg.</p>";
+    assert.equal(hyphenateProse(html).replaceAll(SHY, ""), html);
   });
 });
 

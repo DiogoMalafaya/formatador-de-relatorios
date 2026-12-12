@@ -16,3 +16,8 @@ declare module "hyphen/patterns/pt.js" {
   const patterns: unknown;
   export default patterns;
 }
+
+declare module "hyphen/patterns/en-us.js" {
+  const patterns: unknown;
+  export default patterns;
+}
