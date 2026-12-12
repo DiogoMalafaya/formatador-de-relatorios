@@ -20,7 +20,7 @@
 import { escapeHtml } from "../html.ts";
 import { COVER_TEMPLATES, coverBaseCss } from "./templates.ts";
 import type { CoverTokens } from "./templates.ts";
-import { formatLocalDeFormacao } from "./details.ts";
+import { COVER_DETAIL_LABELS_PT, formatLocalDeFormacao } from "./details.ts";
 import type { CoverDetails } from "./details.ts";
 import type { FormattedDocument } from "../formatting/apply.ts";
 import { documentTheme } from "../themes/index.ts";
@@ -100,6 +100,7 @@ export function mergeCoverWithDocument(
   const dateLabel = options.dateLabel ?? formatTodayPt();
   const internatoPt = specialtyNamePt ? `Internato Médico de ${specialtyNamePt}` : "";
   const localPt = details ? formatLocalDeFormacao(details) : "";
+  const numeroOrdemPt = details?.numeroOrdem ? `${COVER_DETAIL_LABELS_PT.numeroOrdem}: ${details.numeroOrdem}` : "";
 
   const tokens = coverTokensFor(documentTheme(document));
   const coverHtml = cover.buildHtml({
@@ -107,6 +108,7 @@ export function mergeCoverWithDocument(
     dateLabel: escapeHtml(dateLabel),
     internatoPt: escapeHtml(internatoPt),
     localPt: escapeHtml(localPt),
+    numeroOrdemPt: escapeHtml(numeroOrdemPt),
   });
 
   const { frontMatter } = document.ruleSet;

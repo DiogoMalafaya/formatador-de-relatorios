@@ -48,6 +48,15 @@ describe("COVER_TEMPLATES", () => {
     }
   });
 
+  test("every template prints the Nº Ordem line only when there is one (DIO-103)", () => {
+    const fields = { candidateName: "N", dateLabel: "D", internatoPt: "I", localPt: "L" };
+    for (const template of COVER_TEMPLATES) {
+      const withLine = template.buildHtml({ ...fields, numeroOrdemPt: "ORDEM_TESTE" });
+      assert.match(withLine, /<p class="cover-line">L<\/p>\n<p class="cover-line">ORDEM_TESTE<\/p>/, template.id);
+      assert.equal(template.buildHtml({ ...fields, numeroOrdemPt: "" }), template.buildHtml(fields), template.id);
+    }
+  });
+
   test("every template ships a non-empty thumbnail", () => {
     for (const template of COVER_TEMPLATES) {
       assert.match(template.thumbnailSvg, /<svg/);

@@ -29,6 +29,24 @@ describe("parseCoverDetails (DIO-50)", () => {
   });
 });
 
+describe("parseCoverDetails: Nº Ordem dos Médicos (DIO-103)", () => {
+  test("is optional, tidied, and dropped when blank", () => {
+    const required = { hospital: "Hospital Imaginário", city: "Vila" };
+    assert.deepEqual(parseCoverDetails(required), { ok: true, details: required });
+    assert.deepEqual(parseCoverDetails({ ...required, numeroOrdem: "  " }), { ok: true, details: required });
+    assert.deepEqual(parseCoverDetails({ ...required, numeroOrdem: "  12 345 " }), {
+      ok: true,
+      details: { ...required, numeroOrdem: "12 345" },
+    });
+  });
+
+  test("is refused past the length limit, naming the field", () => {
+    const result = parseCoverDetails({ hospital: "H", city: "C", numeroOrdem: "9".repeat(COVER_DETAIL_MAX_LENGTH + 1) });
+    assert.equal(result.ok, false);
+    assert.match(result.ok ? "" : result.errorMessagePt, /«Nº Ordem dos Médicos» é demasiado longo/);
+  });
+});
+
 describe("formatLocalDeFormacao: the city is printed once (DIO-99)", () => {
   test("an institution that already ends with the city keeps it once", () => {
     const hospital = "Unidade Local de Saúde de Vila Inventada — USF Lagoa, Centro de Saúde da Ribeira, Vila Inventada";

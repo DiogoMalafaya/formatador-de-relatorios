@@ -24,11 +24,13 @@ export interface CoverDetails {
   orientador?: string;
   /** Printed under the Diretor do Serviço's signature line, when given. */
   diretor?: string;
+  /** Nº de inscrição na Ordem dos Médicos, printed on the cover when given (DIO-103). */
+  numeroOrdem?: string;
 }
 
 export const COVER_DETAIL_MAX_LENGTH = 120;
 
-const OPTIONAL_KEYS = ["candidateName", "orientador", "diretor"] as const;
+const OPTIONAL_KEYS = ["candidateName", "orientador", "diretor", "numeroOrdem"] as const;
 
 /** Labels for the form and for validation messages. */
 export const COVER_DETAIL_LABELS_PT: Readonly<Record<keyof CoverDetails, string>> = {
@@ -37,6 +39,7 @@ export const COVER_DETAIL_LABELS_PT: Readonly<Record<keyof CoverDetails, string>
   city: "Cidade",
   orientador: "Orientador(a) de formação",
   diretor: "Diretor(a) do serviço",
+  numeroOrdem: "Nº Ordem dos Médicos",
 };
 
 export type CoverDetailsResult = { ok: true; details: CoverDetails } | { ok: false; errorMessagePt: string };

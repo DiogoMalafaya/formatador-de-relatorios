@@ -35,6 +35,8 @@ export interface CoverFields {
   internatoPt: string;
   /** Local de formação, "Hospital …, Cidade", already escaped. Empty when not given yet (DIO-50). */
   localPt: string;
+  /** "Nº Ordem dos Médicos: …", already escaped. Empty or absent when not given (DIO-103). */
+  numeroOrdemPt?: string;
 }
 
 /** What a layout's CSS may use, already constrained by the profile. */
@@ -70,11 +72,12 @@ export const COVER_HEIGHT = "23.5cm";
 
 /**
  * The internato and local de formação lines (DIO-50: MFR requires the local
- * de formação on the cover), as `<p>`s with the given class; empty lines are
- * left out so a cover without them yet doesn't print gaps.
+ * de formação on the cover), then the optional Nº Ordem dos Médicos (DIO-103),
+ * as `<p>`s with the given class; empty lines are left out so a cover without
+ * them yet doesn't print gaps.
  */
 export function coverLines(fields: CoverFields, className: string): string {
-  return [fields.internatoPt, fields.localPt]
+  return [fields.internatoPt, fields.localPt, fields.numeroOrdemPt ?? ""]
     .filter((line) => line.length > 0)
     .map((line) => `<p class="${className}">${line}</p>`)
     .join("\n");

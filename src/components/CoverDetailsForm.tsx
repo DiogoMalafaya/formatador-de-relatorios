@@ -37,6 +37,7 @@ const FIELDS: { key: FieldKey; required: boolean; hintPt?: string; autoComplete?
   { key: "candidateName", required: false, autoComplete: "name" },
   { key: "orientador", required: false, hintPt: "Aparece por baixo da linha para a assinatura, na página de rosto." },
   { key: "diretor", required: false, hintPt: "Idem. Em branco, fica só a linha para assinar." },
+  { key: "numeroOrdem", required: false, hintPt: "Por exemplo, 12345. Aparece na capa." },
 ];
 
 export default function CoverDetailsForm({ initialDetails, onSaved }: CoverDetailsFormProps) {
@@ -46,6 +47,7 @@ export default function CoverDetailsForm({ initialDetails, onSaved }: CoverDetai
     candidateName: initialDetails?.candidateName ?? "",
     orientador: initialDetails?.orientador ?? "",
     diretor: initialDetails?.diretor ?? "",
+    numeroOrdem: initialDetails?.numeroOrdem ?? "",
   });
   const [status, setStatus] = useState<Status>(
     isCoverDetailsComplete(initialDetails) ? { kind: "saved" } : { kind: "idle" },

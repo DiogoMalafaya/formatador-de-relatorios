@@ -473,7 +473,8 @@ production Firestore is unaffected and the `setSessionStore` test seam still wor
   caption's inline "Legenda:/Fonte:" becomes a `figure-note` line.
 - **Front matter** (DIO-50): the wizard's Capa step also collects the local de
   formação (hospital + city, required) and optional signatories/name override
-  (`session.coverDetails`, `src/lib/covers/details.ts`). An institution that
+  (`session.coverDetails`, `src/lib/covers/details.ts`), plus an optional
+  Nº Ordem dos Médicos printed as its own cover line, cover only (DIO-103). An institution that
   already ends with the city prints it once (`formatLocalDeFormacao`, DIO-99). `covers/merge.ts`
   generates the cover's four fields, a página de rosto on a recto with both
   signature blocks in every profile (names optional, DIO-84) and, where the

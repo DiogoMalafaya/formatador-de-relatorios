@@ -148,4 +148,45 @@ describe("mergeCoverWithDocument", () => {
       assert.match(merged.html, /&lt;b&gt;H&lt;\/b&gt;, C &amp; D/);
     });
   });
+
+  describe("Nº Ordem dos Médicos on the cover (DIO-103)", () => {
+    const base = { hospital: "Hospital Imaginário", city: "Vila Inventada" };
+    const formatted = async () =>
+      applyFormatting(await buildDocx([heading(1, "Nome Teste"), paragraph("Corpo.")]), { ruleSetId: "mfr" });
+    const coverOf = (html: string) => html.split('<section class="rosto-page">')[0];
+
+    test("every template prints it on the cover, after the local de formação, when given", async () => {
+      const document = await formatted();
+      for (const template of COVER_TEMPLATES) {
+        const merged = mergeCoverWithDocument(document, {
+          coverId: template.id,
+          candidateName: "Nome Teste",
+          details: { ...base, numeroOrdem: "99999" },
+        });
+        const cover = coverOf(merged.html);
+        assert.match(cover, /<p class="cover-line">Nº Ordem dos Médicos: 99999<\/p>/, template.id);
+        assert.ok(cover.indexOf("Nº Ordem dos Médicos") > cover.indexOf("Hospital Imaginário, Vila Inventada"), template.id);
+        assert.equal(merged.html.match(/Nº Ordem dos Médicos/g)?.length, 1, `${template.id}: cover only, not the rosto`);
+      }
+    });
+
+    test("without it the cover is exactly what it was", async () => {
+      const document = await formatted();
+      for (const template of COVER_TEMPLATES) {
+        const options = { coverId: template.id, candidateName: "Nome Teste", dateLabel: "dezembro de 2026" };
+        const without = mergeCoverWithDocument(document, { ...options, details: base });
+        const blank = mergeCoverWithDocument(document, { ...options, details: { ...base, numeroOrdem: "" } });
+        assert.doesNotMatch(without.html, /Ordem dos Médicos/, template.id);
+        assert.equal(blank.html, without.html, template.id);
+      }
+    });
+
+    test("escapes the value", async () => {
+      const merged = mergeCoverWithDocument(await formatted(), {
+        details: { ...base, numeroOrdem: "<i>1</i> & 2" },
+      });
+      assert.doesNotMatch(merged.html, /<i>1<\/i>/);
+      assert.match(merged.html, /Nº Ordem dos Médicos: &lt;i&gt;1&lt;\/i&gt; &amp; 2/);
+    });
+  });
 });
