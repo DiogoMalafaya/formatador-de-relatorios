@@ -59,4 +59,22 @@ describe("FigureDesigner", () => {
     assert.equal(tables.captions.length, 0, "a caption naming a figure isn't a table's");
     assert.deepEqual(figures.captions.map((caption) => caption.text), []);
   });
+
+  test("a legend and source written into the caption become a line of their own (DIO-102)", () => {
+    const designer = new FigureDesigner();
+    const out = designer.designBlocks(
+      blocks(figure, "<p><strong>Figura 6:</strong> Distribuição por grupo. <strong>Legenda:</strong> A – um; B – dois. <strong>Fonte:</strong> inventada.</p>"),
+      "arabic",
+    );
+    assert.deepEqual(designer.captions.map((caption) => caption.text), ["Figura 1. Distribuição por grupo."]);
+    assert.equal(out.length, 3);
+    assert.equal(out[2].html, '<p class="figure-note">Legenda: A – um; B – dois. Fonte: inventada.</p>');
+  });
+
+  test("a long caption is still one when its length is in the legend", () => {
+    const legend = "x ".repeat(200);
+    const designer = new FigureDesigner();
+    designer.designBlocks(blocks(figure, `<p>Figura 2: Título curto. Legenda: ${legend}</p>`), "arabic");
+    assert.equal(designer.captions.length, 1);
+  });
 });

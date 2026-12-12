@@ -12,6 +12,7 @@ import {
 } from "./testFixtures.ts";
 import { parseDocxDocument } from "../formatting/parseDocx.ts";
 import { buildDocx, heading, imageParagraph, paragraph, simpleTable, syntheticPng } from "../formatting/testFixtures.ts";
+import { barChartXml, pieChartXml, withCharts } from "../formatting/charts/testFixtures.ts";
 
 describe("mergeDocuments", () => {
   let master: MergeSource;
@@ -321,6 +322,41 @@ describe("mergeDocuments", () => {
       assert.ok(tables > 0 && figures > tables, "tables list, then figures list");
       const titles = result.tocEntries.map((entry) => entry.text);
       assert.ok(titles.indexOf("Lista de figuras") === titles.indexOf("Lista de tabelas") + 1);
+    });
+
+    test("Word charts get numbered captions and Lista de figuras entries, between ordinary pictures (DIO-102)", async () => {
+      const docx = await withCharts(
+        await buildDocx([
+          heading(1, "Caracterização"),
+          imageParagraph({ png: syntheticPng(40, 30, 5) }),
+          paragraph("Figura 1: Mapa da área"),
+          paragraph("[[CHART:pair]]Texto ao lado dos gráficos."),
+          paragraph("Figura 2: Escolaridade"),
+          paragraph("[[CHART:bars]]Mais texto."),
+          paragraph("Figura 3: Consultas por mês. Fonte: dados inventados."),
+        ]),
+        {
+          pair: {
+            kind: "group",
+            chartXml: [pieChartXml({ categories: ["A", "B"], values: [1, 2] }), pieChartXml({ categories: ["C", "D"], values: [2, 1] })],
+          },
+          bars: { kind: "anchor", chartXml: barChartXml({ categories: ["Jan", "Fev"], series: [{ name: "Total", values: [3, 4] }] }) },
+        },
+      );
+      const result = mergeDocuments(master, [{ id: "charts", document: await parseDocxDocument(docx) }]);
+      assert.deepEqual(
+        result.figureCaptions.map((caption) => caption.text),
+        ["Figura 1. Mapa da área", "Figura 2. Escolaridade", "Figura 3. Consultas por mês."],
+      );
+      const html = result.document.html;
+      assert.equal((html.match(/<p class="figure">/g) ?? []).length, 3, "the pair of charts is one figure");
+      assert.equal((html.match(/data:image\/svg\+xml/g) ?? []).length, 3);
+      const list = html.slice(html.search(/generated-figure-list/));
+      for (const caption of result.figureCaptions) {
+        assert.ok(list.includes(`<span class="toc-entry-text">${caption.text}</span>`), `listed: ${caption.text}`);
+        assert.ok(list.includes(caption.id), `with a page for ${caption.id}`);
+      }
+      assert.match(html, /<p class="figure-note">Fonte: dados inventados\.<\/p>/);
     });
   });
 });

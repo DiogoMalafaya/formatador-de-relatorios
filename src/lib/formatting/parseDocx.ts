@@ -7,12 +7,18 @@
  * the structures the engine cannot safely reformat (nested tables, and
  * anything mammoth itself couldn't map — mammoth reports those as
  * `messages` rather than throwing).
+ *
+ * Word charts, which mammoth skips, are drawn from their cached data and
+ * swapped for pictures first (`charts/docxCharts.ts`, DIO-102), so from here
+ * on a chart is an image like any other.
  */
 
 import mammoth from "mammoth";
 import { hashImage, imageAttributes, imagePixelSize, readImageExtents } from "./images.ts";
 import type { ParsedImage } from "./images.ts";
 import { summariseMammothWarnings } from "./mammothMessages.ts";
+import { convertDocxCharts, figureFromAltText } from "./charts/docxCharts.ts";
+import { placeFloatingFigures } from "./charts/placeCharts.ts";
 
 const STYLE_MAP = [
   "p[style-name='Heading 1'] => h1:fresh",
@@ -49,9 +55,11 @@ export interface ParsedDocument {
   unsupportedStructures: string[];
 }
 
-export async function parseDocxDocument(buffer: Buffer): Promise<ParsedDocument> {
+export async function parseDocxDocument(source: Buffer): Promise<ParsedDocument> {
   let imageCount = 0;
   const images: ParsedImage[] = [];
+  const charts = await convertDocxCharts(source);
+  const buffer = charts.buffer;
   const extents = await readImageExtents(buffer);
 
   const result = await mammoth.convertToHtml(
@@ -71,20 +79,26 @@ export async function parseDocxDocument(buffer: Buffer): Promise<ParsedDocument>
           ...(placed ? { placedWidthPt: placed.widthPt, placedHeightPt: placed.heightPt } : {}),
         };
         images[index] = parsedImage;
+        // Charts and floating pictures, marked by docxCharts.ts, are placed after conversion.
+        // mammoth sets `altText` on the image, but its type definitions omit it.
+        const figure = figureFromAltText((image as { altText?: string }).altText);
         return {
           src: `data:${image.contentType};base64,${bytes.toString("base64")}`,
           ...imageAttributes(parsedImage),
+          ...(figure ? { alt: figure.alt, "data-lauda-figure": figure.figure } : {}),
         };
       }),
     },
   );
 
-  const html = result.value;
+  // The figure marks have done their job once the figures are placed.
+  const html = placeFloatingFigures(result.value).replace(/\sdata-lauda-figure="[^"]*"/g, "");
   // Raw mammoth messages are English and mostly about Word styles the student
   // can't act on; only the ones that can change the output survive (DIO-97).
   const unsupportedStructures = summariseMammothWarnings(
     result.messages.filter((message) => message.type === "warning").map((message) => message.message),
   );
+  unsupportedStructures.push(...charts.unsupported);
 
   const { tableCount, nestedTableCount } = countTables(html);
   if (nestedTableCount > 0) {

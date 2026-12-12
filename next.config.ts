@@ -36,6 +36,11 @@ const nextConfig: NextConfig = {
       "./node_modules/pdfjs-dist/legacy/build/**/*",
     ],
     "/api/session/download": ["./node_modules/@sparticuz/chromium/**/*", "./src/lib/pdf/fonts/**/*"],
+    // Word charts are drawn while parsing, with their labels outlined from
+    // Arimo (DIO-102), so every route that parses a .docx reads that file.
+    "/api/session/warnings": ["./src/lib/pdf/fonts/Arimo-VariableWght.ttf"],
+    "/api/session/page-budget": ["./src/lib/pdf/fonts/Arimo-VariableWght.ttf"],
+    "/api/session/cover-details": ["./src/lib/pdf/fonts/Arimo-VariableWght.ttf"],
   },
 };
 
