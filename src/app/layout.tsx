@@ -23,7 +23,7 @@ const instrumentSerif = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
-  title: "Lauda — Formatador de Relatórios",
+  title: "Formatador de Relatórios",
   description:
     "Formata o teu currículo de internato segundo as normas do Colégio da especialidade.",
 };
