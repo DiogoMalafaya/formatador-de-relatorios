@@ -23,6 +23,7 @@ const LABEL_SEARCH_BLOCKS = 40;
 const NAME_LABEL_PATTERN = /^nome(?: completo)?\s*:\s*(.+)$/i;
 /** Ends the name when more details share its line: "Nome: X | Data de Nascimento: …". */
 const FIELD_SEPARATOR_PATTERN = /[|;•]| [-–—] /;
+const LABELLED_LINE_PATTERN = /^[^:.]{1,40}:\s*\S/;
 const DOCUMENT_TITLE_PATTERN = /^curriculum vit(ae|æ|e)(?![a-z])/;
 
 /** Matched against the accent-less, lowercased line. */
@@ -43,12 +44,38 @@ export function extractCandidateName(parsed: ParsedDocument): string | undefined
 
 /**
  * Drops the document's own title ("Curriculum Vitae - …") when it opens the
- * document: the generated cover and rosto already carry it (DIO-83).
+ * document: the generated cover and rosto already carry it (DIO-83). A
+ * "Nome: …" line right under it goes too, for the same reason; left behind,
+ * it sat alone on a page before the Índice (DIO-113).
  */
 export function dropLeadingDocumentTitle(blocks: HtmlBlock[]): HtmlBlock[] {
-  const index = blocks.findIndex((block) => blockText(block.html).length > 0 || /<(img|table)\b/i.test(block.html));
+  const index = blocks.findIndex(isVisible);
   if (index === -1 || !isDocumentTitle(blocks[index])) return blocks;
-  return [...blocks.slice(0, index), ...blocks.slice(index + 1)];
+  const rest = blocks.slice(index + 1);
+  const nameIndex = rest.findIndex(isVisible);
+  if (nameIndex !== -1 && isNameLine(rest[nameIndex])) {
+    const next = rest.slice(nameIndex + 1).find(isVisible);
+    // Kept when it opens a list of personal details, which the cover doesn't
+    // repeat, or when it is all the document has left.
+    if (next && !isLabelledLine(next)) rest.splice(nameIndex, 1);
+  }
+  return [...blocks.slice(0, index), ...rest];
+}
+
+function isVisible(block: HtmlBlock): boolean {
+  return blockText(block.html).length > 0 || /<(img|table)\b/i.test(block.html);
+}
+
+/** A paragraph that is a "Nome: …" line and nothing else, with a name our cover can show. */
+function isNameLine(block: HtmlBlock): boolean {
+  if (block.tag !== "p" || /<(img|br)\b/i.test(block.html)) return false;
+  const name = NAME_LABEL_PATTERN.exec(plainText(block.html))?.[1];
+  return isPossibleName(name) && !FIELD_SEPARATOR_PATTERN.test(name);
+}
+
+/** "Data de nascimento: …" */
+function isLabelledLine(block: HtmlBlock): boolean {
+  return block.tag === "p" && LABELLED_LINE_PATTERN.test(plainText(block.html));
 }
 
 function isDocumentTitle(block: HtmlBlock): boolean {
