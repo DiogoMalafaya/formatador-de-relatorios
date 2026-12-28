@@ -168,6 +168,9 @@ why DIO-40/41/42 exist.
     is kept (DIO-92). The name is taken from the cover
     (`MergeResult.candidateName`), because a merged CV's first heading is a
     front-matter title.
+  - A title in Word's Title or Heading 1 style isn't part of that run, so
+    `dropLeadingDocumentTitle` drops it, along with a "Nome: …" line right
+    under it (DIO-113). The line stays when it opens a list of personal details.
   - "Página intencionalmente deixada em branco" lines are dropped everywhere.
     The single-file path (`applyFormatting`) drops both too.
   - Leading front-matter sections after the Índice (abbreviations, lists,
